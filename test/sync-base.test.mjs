@@ -15,6 +15,7 @@ import {
   pushOrigin,
   sdd,
   tempRepo,
+  appendInvoiceTestIds,
   writeInvoiceIssue,
   writeSteering,
 } from "./helpers.mjs";
@@ -247,11 +248,7 @@ The system SHALL expose invoice issue.
       "| REQ-INV-NEW-1 | InvoiceService | Integration |\n| IF-INV-NEW-1 | InvoiceService | Contract |",
     ),
   );
-  const task = read(dir, "docs/issues/invoice-reissue/task.md");
-  fs.writeFileSync(
-    path.join(dir, "docs/issues/invoice-reissue/task.md"),
-    task.replace("Requirements: REQ-INV-NEW-1", "Requirements: REQ-INV-NEW-1, IF-INV-NEW-1"),
-  );
+  appendInvoiceTestIds(dir, ["IF-INV-NEW-1"]);
   commitAll(dir, "docs: add interface");
   assert.equal(sdd(dir, ["apply", "--issue", "invoice-reissue"]).status, 0);
   commitAll(dir, "docs: apply interface on main");
@@ -320,17 +317,6 @@ none
 
 ## Migration
 none
-`,
-  );
-  fs.writeFileSync(
-    path.join(issue, "task.md"),
-    `# Tasks
-
-- [x] 1. Remove API (P)
-  - 1.1 Drop contract
-    - Requirements: IF-INV-1
-  - 1.2 Remove tests
-    - Requirements: IF-INV-1
 `,
   );
   commitAll(dir, "docs: retire if proposal");

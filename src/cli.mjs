@@ -223,6 +223,21 @@ function init(root, opts) {
   return 0;
 }
 
+const OBSOLETE_SKILLS = new Set(["sdd-brownfield", "sdd-task"]);
+
+function removeObsoleteSkills(root, config) {
+  for (const skillsDir of config.skillsDir || [".agents"]) {
+    const destination = path.join(root, skillsDir, "skills");
+    if (!fs.existsSync(destination)) continue;
+    for (const name of OBSOLETE_SKILLS) {
+      const target = path.join(destination, name);
+      if (!fs.existsSync(target)) continue;
+      fs.rmSync(target, { recursive: true, force: true });
+      process.stderr.write(`sdd.config.json:1: UPDATE_REMOVED_SKILL Removed obsolete skill ${name} from ${skillsDir}/skills/\n`);
+    }
+  }
+}
+
 function update(root) {
   const config = readConfig(root);
   if (!config) {
@@ -233,6 +248,7 @@ function update(root) {
     process.stdout.write("migrate is required\n");
     return 2;
   }
+  removeObsoleteSkills(root, config);
   const templateNames = new Set(fs.readdirSync(path.join(packageRoot, "templates/skills")));
   for (const skillsDir of config.skillsDir || [".agents"]) {
     const destination = path.join(root, skillsDir, "skills");
@@ -264,6 +280,7 @@ function migrate(root) {
     process.stderr.write("sdd.config.json:1: SETUP_CONFIG_MISSING Run npx @paterapatera/sdd-orc init\n");
     return 2;
   }
+  removeObsoleteSkills(root, config);
   const scriptRel = installScript(root, config.skillsDir[0]);
   if (ensureLessonsIndex(root, config.docsDir, config.lang)) {
     runIndex(root, scriptRel);

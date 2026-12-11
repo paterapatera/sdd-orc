@@ -159,28 +159,29 @@ function feedbackDisposition(entry) {
   return null;
 }
 
-export function parseFixItems(taskText) {
+export function parseFixItems(feedbackText) {
   const fixes = [];
-  if (!taskText) return fixes;
-  const lines = taskText.replace(/\r\n/g, "\n").split("\n");
-  const topLevelFix = /^\s*-\s+\[[ xX]\]\s+\d+\.\s+Fix:/;
-  const taskLine = /^\s*-\s+\[[ xX]\]\s+\d+(?:\.\d+)?\.\s+/;
-  for (let index = 0; index < lines.length; index += 1) {
-    if (!topLevelFix.test(lines[index])) continue;
-    const block = [lines[index]];
-    const baseIndent = lines[index].match(/^(\s*)/)[1].length;
-    for (let j = index + 1; j < lines.length; j += 1) {
-      const line = lines[j];
-      if (topLevelFix.test(line) && j !== index) break;
-      if (!line.trim()) {
-        block.push(line);
-        continue;
+  if (!feedbackText?.trim()) return fixes;
+  for (const entry of parseFeedbackEntries(feedbackText)) {
+    for (let index = 0; index < entry.lines.length; index += 1) {
+      const line = entry.lines[index];
+      if (!/^-\s+Fix:\s*/.test(line)) continue;
+      const baseIndent = line.match(/^(\s*)/)[1].length;
+      if (baseIndent !== 0) continue;
+      const block = [line];
+      for (let j = index + 1; j < entry.lines.length; j += 1) {
+        const next = entry.lines[j];
+        if (!next.trim()) {
+          block.push(next);
+          continue;
+        }
+        const nextIndent = next.match(/^(\s*)/)[1].length;
+        if (nextIndent <= baseIndent && /^\s*-\s+Fix:\s*/.test(next)) break;
+        if (nextIndent <= baseIndent && /^\s*-\s+/.test(next) && !/^\s*-\s+Lessons:/.test(next)) break;
+        block.push(next);
       }
-      const indent = line.match(/^(\s*)/)[1].length;
-      if (indent <= baseIndent && taskLine.test(line)) break;
-      block.push(line);
+      fixes.push({ line: entry.line + index + 1, lines: block });
     }
-    fixes.push({ line: index + 1, lines: block });
   }
   return fixes;
 }
@@ -214,17 +215,17 @@ export function validateCloseLessons(config, issue, files, map, diags, docsDir) 
       }
     }
   }
-  const fixes = parseFixItems(files.task);
+  const fixes = parseFixItems(files.feedback || "");
   for (const fix of fixes) {
     const disposition = fixDisposition(fix);
     if (!disposition) {
-      diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, fix.line, "LESSONS_UNPROCESSED", "Each top-level Fix: major needs - Lessons: <slug> or - Lessons: excluded: <reason> after confirmation"));
+      diags.push(diag(feedbackPath, fix.line, "LESSONS_UNPROCESSED", "Each top-level Fix: entry needs - Lessons: <slug> or - Lessons: excluded: <reason> after confirmation"));
       continue;
     }
     if (disposition.type === "slug") {
       const rel = `${docsDir}/lessons/${disposition.value}.md`;
       if (!map.has(rel)) {
-        diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, fix.line, "LESSONS_UNPROCESSED", `Lessons slug ${disposition.value} has no page at knowledge/lessons/${disposition.value}.md`));
+        diags.push(diag(feedbackPath, fix.line, "LESSONS_UNPROCESSED", `Lessons slug ${disposition.value} has no page at knowledge/lessons/${disposition.value}.md`));
       }
     }
   }
@@ -335,5 +336,5 @@ Append-only log for this issue. Add one \`##\` entry per event (short, plain lan
 
 Entry heading format: \`## YYYY-MM-DD <skill> — <kind>\`
 
-After the person confirms lesson records at close, add \`- Lessons: <kebab-slug>\` or \`- Lessons: excluded: <reason>\` to each feedback entry and to each **top-level** \`N. Fix:\` major in task.md (not to nested \`N.M. Fix:\` minors).
+After the person confirms lesson records at close, add \`- Lessons: <kebab-slug>\` or \`- Lessons: excluded: <reason>\` to each feedback entry, including entries whose \`- Fix:\` line records a review fix (one disposition per top-level \`- Fix:\` entry).
 `;

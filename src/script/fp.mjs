@@ -201,7 +201,7 @@ export function buildFpSummary(items, grouped = null) {
 }
 
 export function countIssueFunctionPoints(issueFiles, ctx = null) {
-  const quick = !issueFiles.requirements && !issueFiles.design && !!issueFiles.task;
+  const quick = !issueFiles.requirements && !issueFiles.design && Boolean(issueFiles.proposal);
   if (quick || !issueFiles.requirements) {
     return {
       skipped: true,

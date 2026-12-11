@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.7
+
+- **Remove `/sdd-task` and `task.md`:** the workflow is **req → design → verify → impl**. New **`/sdd-verify`** skill writes `verification.md`, optional `## Manual verification`, and `check --stage verify` locks mechanical verification (replaces `check --stage task`). `update` and `migrate` remove obsolete `sdd-task` installs.
+- **`/sdd-fix`:** record `- Fix:` items in `feedback.md` only; close lessons read Fix dispositions from feedback.
+- **Traceability:** `TRACEABILITY_TEST` checks requirement ids against automated tests, locked files, and `verification.md` (no task minors).
+- README / README.ja: updated flow diagrams and skill list.
+
 ## 1.2.6
 
 - **Mechanical verification lock:** optional `verification.md` and `check --stage task` write `verification-lock.json` before implementation. `check --stage impl` detects changes to locked files or definitions, runs locked commands, and keeps optional `testCommand` behavior when no lock exists.

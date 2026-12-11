@@ -138,19 +138,20 @@ none
 ## Migration
 none
 `);
-fs.writeFileSync(path.join(issue, "task.md"), `# Tasks
+fs.writeFileSync(path.join(issue, "verification.md"), `# Mechanical verification
 
-- [x] 1. 下書き保存 (P)
-  - 1.1 AnnouncementService を追加
-    - Requirements: REQ-ANN-NEW-1
-  - 1.2 Feature テスト
-    - Requirements: REQ-ANN-NEW-1
-- [ ] 2. Manual verification
-  - Depends on: 1
-  - 2.1 画面で下書き保存を確認
-    - Requirements: REQ-ANN-NEW-1
-  - 2.2 一覧に下書きが表示されることを確認
-    - Requirements: REQ-ANN-NEW-1
+## Commands
+
+- node -e "process.exit(0)"
+
+## Locked files
+
+- tests/Feature/AnnouncementRegisterTest.php
+
+## Manual verification
+
+- [ ] 画面で下書き保存を確認
+- [ ] 一覧に下書きが表示されることを確認
 `);
 fs.mkdirSync(path.join(dir, "app/Services"), { recursive: true });
 fs.writeFileSync(path.join(dir, "app/Services/AnnouncementService.php"), "<?php\n// REQ-ANN-NEW-1\nclass AnnouncementService {}\n");
@@ -160,13 +161,17 @@ commitAll(dir, "docs: announcement register");
 
 step("check setup", () => sdd(dir, ["check", "--scope", "setup"]));
 step("check issue (req)", () => sdd(dir, ["check", "--issue", "announcement-register"]));
+step("check verify", () => sdd(dir, ["check", "--stage", "verify", "--issue", "announcement-register"]));
 step("status branch", () => sdd(dir, ["status"]));
 const impl = step("check impl", () => sdd(dir, ["check", "--stage", "impl", "--format", "json"]));
 const implBody = JSON.parse(impl.stdout);
 assert.equal(implBody.ok, true, impl.stdout);
 assert.ok(implBody.notes.some((n) => n.rule === "IMPL_HUMAN_PENDING"), "expected human pending note");
 
-fs.writeFileSync(path.join(issue, "task.md"), fs.readFileSync(path.join(issue, "task.md"), "utf8").replace("- [ ] 2. Manual", "- [x] 2. Manual"));
+fs.writeFileSync(
+  path.join(issue, "verification.md"),
+  fs.readFileSync(path.join(issue, "verification.md"), "utf8").replaceAll("- [ ]", "- [x]"),
+);
 commitAll(dir, "manual ok");
 
 step("check close (pre-apply)", () => sdd(dir, ["check", "--stage", "close", "--issue", "announcement-register"]));

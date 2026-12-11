@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.6. Node.js 18 or later.
+**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.7. Node.js 18 or later.
 
 Registering tracker issues, opening pull requests, and writing `Closes #1` belong to a separate tracker skill. This package does not talk to a tracker.
 
@@ -19,7 +19,7 @@ Default docs root is `docs` (override with `npx @paterapatera/sdd-orc init --doc
 ```text
 docs/
   knowledge/          ← permanent specs, decision/, steering/, lessons/
-  issues/<name>/      ← change summary, requirements, design, task, feedback (while on branch <name>)
+  issues/<name>/      ← change summary, requirements, design, verification, feedback (while on branch <name>)
 ```
 
 Skill text is **English**. Branch name must match the issue folder name (for example branch and folder `invoice-fix`, or `PROJ-12-invoice-fix` with a tracker prefix).
@@ -77,9 +77,9 @@ If `/sdd-impl` should run your test suite automatically, set optional `testComma
 
 Before implementation, you can **lock** mechanical checks so the implementation agent cannot weaken tests to pass:
 
-1. **`/sdd-task`** writes `docs/issues/<name>/verification.md` (`# Mechanical verification`, `## Commands`, `## Locked files`). Each locked path must already exist (typically **failing** acceptance or regression tests).
-2. Run `check --stage task` — it writes `verification-lock.json` (content hashes).
-3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands, and still runs `testCommand` when set.
+1. **`/sdd-verify`** writes `docs/issues/<name>/verification.md` (`# Mechanical verification`, `## Commands`, `## Locked files`, optional `## Manual verification`). Each locked path must already exist (typically **failing** acceptance or regression tests).
+2. Run `check --stage verify` — it writes `verification-lock.json` (content hashes).
+3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands, checks requirement ids in tests or locked files, and still runs `testCommand` when set.
 
 Issues without `verification.md` keep the previous behavior. Quick fixes can use the same files when `/sdd-quick` adds a regression test.
 
@@ -136,7 +136,7 @@ Pass **`--base <ref>`** to count against a specific base ref when you run `fp` m
 
 ## Skills included
 
-`/sdd-init`, `/sdd-req`, `/sdd-design`, `/sdd-task`, `/sdd-impl`, `/sdd-fix`, `/sdd-pr`, `/sdd-close`, `/sdd-lessons`, `/sdd-quick`, `/sdd-reverse`, `/sdd-steering`.
+`/sdd-init`, `/sdd-req`, `/sdd-design`, `/sdd-verify`, `/sdd-impl`, `/sdd-fix`, `/sdd-pr`, `/sdd-close`, `/sdd-lessons`, `/sdd-quick`, `/sdd-reverse`, `/sdd-steering`.
 
 ## Which path to take
 
@@ -149,7 +149,7 @@ flowchart TD
   route -->|Small fix, no spec or steering change| quickPath["/sdd-quick → /sdd-pr → review → /sdd-close"]
   route -->|Write down behavior that already exists| revPath["/sdd-reverse → /sdd-pr → review → /sdd-close"]
   route -->|New feature or spec change| fullPath["/sdd-req … /sdd-pr → review → /sdd-close"]
-  quickPath --> noteQuick["Tasks only, no requirements or design docs"]
+  quickPath --> noteQuick["Proposal only, no requirements or design docs"]
   revPath --> noteRev["Add requirements to match the code"]
 ```
 
@@ -160,8 +160,8 @@ New behavior or a spec change. After init points you to `/sdd-req`:
 ```mermaid
 flowchart LR
   R["/sdd-req"] --> D["/sdd-design"]
-  D --> T["/sdd-task"]
-  T --> I["/sdd-impl"]
+  D --> V["/sdd-verify"]
+  V --> I["/sdd-impl"]
   I --> F{Drift?}
   F -->|yes| X["/sdd-fix"]
   X --> I
@@ -175,13 +175,13 @@ Steps (**agent chat** unless noted):
 
 1. **Agent chat:** `/sdd-init` on the base branch (creates the change summary; no branch yet).
 2. **Terminal:** `git checkout -b <name>` (same name as the issue folder init chose).
-3. **Agent chat:** `/sdd-req` → `/sdd-design` → `/sdd-task` → `/sdd-impl`; commit docs as each skill says. If docs or code drift, `/sdd-fix` then continue.
+3. **Agent chat:** `/sdd-req` → `/sdd-design` → `/sdd-verify` → `/sdd-impl`; commit docs as each skill says. If docs or code drift, `/sdd-fix` then continue.
 4. **Agent chat:** `/sdd-pr` runs `sync-base`, then prints pull request title and body (including function points). **You** open the pull request and get review. Fix review findings with `/sdd-fix` on the same branch while the issue directory still exists. If you **`/sdd-fix`** or merge the base during review, rerun **`/sdd-pr`** and update the **Function points** section in the pull request body.
 5. **Agent chat:** After approval, `/sdd-close` runs `sync-base`, merges the base branch, updates permanent docs, prints the current **Function points** section for you to paste into the pull request body if it differs from `/sdd-pr`, removes the issue folder, and commits. **Terminal:** push the close commit to the **same** pull request; a human merges. You do not need a full re-review after close — close only lands the delta in permanent docs, renumbers ids, and deletes the issue directory; CI `check` covers the result. **After close**, further changes are a new issue.
 
 ### Quick (small change)
 
-A small fix that does not change requirements, steering, or decision records. Same steps 1–2 as above, then **agent chat** `/sdd-quick` (task list only) → `/sdd-pr` → review → `/sdd-close`. The skill stops if a spec or steering update is needed.
+A small fix that does not change requirements, steering, or decision records. Same steps 1–2 as above, then **agent chat** `/sdd-quick` (proposal and implementation only) → `/sdd-pr` → review → `/sdd-close`. The skill stops if a spec or steering update is needed.
 
 ### Reverse (document existing behavior)
 
@@ -197,7 +197,7 @@ Do **not** start with `/sdd-reverse` alone. On the **base branch**, open **agent
 
 The important part is that you are **documenting behavior that already exists**, not shipping new features or fixing bugs. Init may ask up to three short questions; keep your answers on that same goal.
 
-After init finishes, it writes the change summary, classifies the work as **documentation-only** (no code change in the proposal), and tells you the next skill is **`/sdd-reverse`**. Then **terminal** `git checkout -b <name>`, **agent chat** `/sdd-reverse` → `/sdd-pr` → review → `/sdd-close`. Design and task documents are often skipped; close still runs checks.
+After init finishes, it writes the change summary, classifies the work as **documentation-only** (no code change in the proposal), and tells you the next skill is **`/sdd-reverse`**. Then **terminal** `git checkout -b <name>`, **agent chat** `/sdd-reverse` → `/sdd-pr` → review → `/sdd-close`. Design and verification documents are often skipped; close still runs checks.
 
 ## Using with GitHub issues
 
@@ -244,12 +244,12 @@ flowchart LR
 | `/sdd-init` | Up to 3 questions about purpose, what changes, and what is out of scope |
 | `/sdd-req`, `/sdd-design`, `/sdd-reverse`, `/sdd-fix` | Up to 5 scored choices per round; each option is prefixed `[1]`–`[5]` where **5 is best** and the score is the agent’s recommendation (safety, then fit, then effort) |
 | `/sdd-steering` Resync | When `steering/` already exists, run **`/sdd-steering`** again to compare docs to the code and accept, reject, or defer each reported difference |
-| `/sdd-impl` | Complete manual verification tasks in the task list (not auto-checked) |
+| `/sdd-impl` | Complete `## Manual verification` items in `verification.md` (not auto-checked) |
 | `/sdd-pr` | Copy pull request title and body (after implementation, before close) |
 | `/sdd-close` | Resolve merge conflicts; if **renumber** stops on a capability **code** collision with the base branch, confirm the new code prefix it proposes; **confirm lesson records**; paste the **Function points** block from close when it differs from `/sdd-pr` |
 | `/sdd-lessons` | **Lead:** adopt, reject, hold, mark effective, or mark ineffective; copy adoption follow-ups (`/sdd-init`, sdd-orc change, or team rule — does not edit steering) |
 
-Quick path asks no questions. `/sdd-task` asks no questions.
+Quick path asks no questions. `/sdd-verify` asks no questions.
 
 ## Pull request CI (recommended)
 

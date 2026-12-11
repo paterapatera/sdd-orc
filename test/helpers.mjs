@@ -208,19 +208,22 @@ none
 ## Migration
 none
 `);
-  fs.writeFileSync(path.join(issue, "task.md"), `# Tasks
-
-- [x] 1. Issue invoice (P)
-  - 1.1 Create the invoice service
-    - Requirements: REQ-INV-NEW-1
-  - 1.2 Integration test for confirmation
-    - Requirements: REQ-INV-NEW-1
-`);
   fs.mkdirSync(path.join(dir, "src"), { recursive: true });
   fs.writeFileSync(path.join(dir, "src/invoice.js"), "// covers REQ-INV-NEW-1\nexport const ready = true;\n");
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
 }
 
-export function writeVerification(dir, issue, { commands = [], files = [] } = {}) {
+export function appendInvoiceTestIds(dir, ids) {
+  const testPath = path.join(dir, "test/invoice.test.js");
+  let content = fs.existsSync(testPath) ? fs.readFileSync(testPath, "utf8") : "";
+  for (const id of ids) {
+    if (!content.includes(id)) content += `// ${id}\n`;
+  }
+  fs.writeFileSync(testPath, content);
+}
+
+export function writeVerification(dir, issue, { commands = [], files = [], manual = [] } = {}) {
   const issueDir = path.join(dir, "docs/issues", issue);
   const lines = [
     "# Mechanical verification",
@@ -232,5 +235,8 @@ export function writeVerification(dir, issue, { commands = [], files = [] } = {}
     ...files.map((file) => `- ${file}`),
     "",
   ];
+  if (manual.length) {
+    lines.push("## Manual verification", "", ...manual.map((item) => `- ${item}`), "");
+  }
   fs.writeFileSync(path.join(issueDir, "verification.md"), lines.join("\n"));
 }
