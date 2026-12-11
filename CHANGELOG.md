@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.5
+
+- **Mechanical verification lock:** optional `verification.md` and `check --stage task` write `verification-lock.json` before implementation. `check --stage impl` detects changes to locked files or definitions, runs locked commands, and keeps optional `testCommand` behavior when no lock exists.
+- **`/sdd-task`**, **`/sdd-impl`**, **`/sdd-quick`:** document fixing failing tests and commands before impl; implementation must not edit locked verification files without human approval via `/sdd-task`.
+- README / README.ja: junior-friendly explanation of the lock flow.
+
 ## 1.2.4
 
 - README / README.ja: junior-friendly clarifications (delta, EI/EO/EQ, lesson statuses and A–D groups, Occurrence log / Review closes / Last reviewed, scored choices, Resync, re-close, renumber code collision).

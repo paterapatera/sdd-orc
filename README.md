@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.4. Node.js 18 or later.
+**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.5. Node.js 18 or later.
 
 Registering tracker issues, opening pull requests, and writing `Closes #1` belong to a separate tracker skill. This package does not talk to a tracker.
 
@@ -72,6 +72,16 @@ node .agents/skills/sdd-scripts/sdd.mjs status
 Add `--issue <name>` or `--all` when you want a specific issue or every open issue.
 
 If `/sdd-impl` should run your test suite automatically, set optional `testCommand` in `sdd.config.json`.
+
+### Mechanical verification lock (optional)
+
+Before implementation, you can **lock** mechanical checks so the implementation agent cannot weaken tests to pass:
+
+1. **`/sdd-task`** writes `docs/issues/<name>/verification.md` (`# Mechanical verification`, `## Commands`, `## Locked files`). Each locked path must already exist (typically **failing** acceptance or regression tests).
+2. Run `check --stage task` — it writes `verification-lock.json` (content hashes).
+3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands, and still runs `testCommand` when set.
+
+Issues without `verification.md` keep the previous behavior. Quick fixes can use the same files when `/sdd-quick` adds a regression test.
 
 ## Sync base branch (`sync-base`)
 

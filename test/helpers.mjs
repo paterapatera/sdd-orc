@@ -219,3 +219,18 @@ none
   fs.mkdirSync(path.join(dir, "src"), { recursive: true });
   fs.writeFileSync(path.join(dir, "src/invoice.js"), "// covers REQ-INV-NEW-1\nexport const ready = true;\n");
 }
+
+export function writeVerification(dir, issue, { commands = [], files = [] } = {}) {
+  const issueDir = path.join(dir, "docs/issues", issue);
+  const lines = [
+    "# Mechanical verification",
+    "",
+    "## Commands",
+    ...commands.map((command) => `- ${command}`),
+    "",
+    "## Locked files",
+    ...files.map((file) => `- ${file}`),
+    "",
+  ];
+  fs.writeFileSync(path.join(issueDir, "verification.md"), lines.join("\n"));
+}

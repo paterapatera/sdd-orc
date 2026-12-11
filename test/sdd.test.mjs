@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { shallProblem } from "../src/script/delta.mjs";
 import { CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, KINDS, VERIFICATIONS } from "../src/script/util.mjs";
-import { cliPath, commitAll, git, initRepo, run, sdd, tempRepo, writeInvoiceIssue, writeSteering } from "./helpers.mjs";
+import { cliPath, commitAll, git, initRepo, run, sdd, tempRepo, writeInvoiceIssue, writeSteering, writeVerification } from "./helpers.mjs";
 
 function read(dir, rel) {
   return fs.readFileSync(path.join(dir, rel), "utf8");
@@ -34,7 +34,7 @@ test("init, update, and migrate install one shared script", () => {
   const created = initRepo(dir, ["--skills-dir", ".agents", "--skills-dir", ".claude", "--lang", "ja", "--runtime", "bun"]);
   assert.equal(created.status, 0, created.stderr + created.stdout);
   const config = JSON.parse(read(dir, "sdd.config.json"));
-  assert.equal(config.version, "1.2.4");
+  assert.equal(config.version, "1.2.5");
   assert.equal(config.formatVersion, 1);
   assert.equal(config.lang, "ja");
   assert.deepEqual(config.skillsDir, [".agents", ".claude"]);
@@ -906,7 +906,7 @@ test("init through close check ships one package version", () => {
   const config = JSON.parse(read(dir, "sdd.config.json"));
   assert.equal(version.status, 0, version.stderr);
   assert.equal(version.stdout.trim(), config.version);
-  assert.equal(config.version, "1.2.4");
+  assert.equal(config.version, "1.2.5");
   assert.match(read(dir, "docs/knowledge/specs/billing/invoice/spec.md"), /REQ-INV-1/);
   assert.doesNotMatch(read(dir, "src/invoice.js"), /-NEW-/);
 });
@@ -1118,4 +1118,90 @@ test("update stops before overwriting when migrate is required and removes obsol
   assert.equal(updated.status, 0, updated.stderr);
   assert.match(updated.stderr, /UPDATE_REMOVED_SKILL/);
   assert.equal(fs.existsSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-legacy`)), false);
+});
+
+test("check --stage task writes verification-lock.json from verification.md", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\nassert.fail('expected failing before impl');\n");
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""], files: ["test/invoice.test.js"] });
+  commitAll(dir, "docs: verification plan");
+  const locked = sdd(dir, ["check", "--stage", "task", "--format", "json"]);
+  assert.equal(locked.status, 0, locked.stdout);
+  const body = JSON.parse(locked.stdout);
+  assert.match(body.notes.map((item) => item.rule).join(","), /VERIF_LOCKED/);
+  assert.ok(fs.existsSync(path.join(dir, "docs/issues/invoice-reissue/verification-lock.json")));
+  const lock = JSON.parse(read(dir, "docs/issues/invoice-reissue/verification-lock.json"));
+  assert.equal(lock.formatVersion, 1);
+  assert.ok(lock.files["test/invoice.test.js"]);
+});
+
+test("check --stage task fails when a locked file is missing", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", { files: ["test/missing.test.js"] });
+  const missing = sdd(dir, ["check", "--stage", "task"]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /VERIF_FILE_MISSING/);
+});
+
+test("check --stage impl detects tampered locked files and changed verification.md", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\noriginal\n");
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""], files: ["test/invoice.test.js"] });
+  assert.equal(sdd(dir, ["check", "--stage", "task"]).status, 0);
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\nweakened\n");
+  const tampered = sdd(dir, ["check", "--stage", "impl"]);
+  assert.match(tampered.stdout, /VERIF_LOCK_TAMPERED/);
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\noriginal\n");
+  const mdPath = path.join(dir, "docs/issues/invoice-reissue/verification.md");
+  fs.writeFileSync(mdPath, read(dir, "docs/issues/invoice-reissue/verification.md").replace(
+    "node -e \"process.exit(0)\"",
+    "node -e \"process.exit(9)\"",
+  ));
+  const definition = sdd(dir, ["check", "--stage", "impl"]);
+  assert.match(definition.stdout, /VERIF_LOCK_DEFINITION/);
+});
+
+test("check --stage impl requires lock before implementation and runs locked commands", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""] });
+  const noLock = sdd(dir, ["check", "--stage", "impl"]);
+  assert.match(noLock.stdout, /VERIF_LOCK_MISSING/);
+  assert.equal(sdd(dir, ["check", "--stage", "task"]).status, 0);
+  const config = JSON.parse(read(dir, "sdd.config.json"));
+  config.testCommand = "node -e \"process.exit(0)\"";
+  fs.writeFileSync(path.join(dir, "sdd.config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
+  const taskFile = read(dir, "docs/issues/invoice-reissue/task.md").replaceAll("- [ ]", "- [x]");
+  fs.writeFileSync(path.join(dir, "docs/issues/invoice-reissue/task.md"), taskFile);
+  const ok = sdd(dir, ["check", "--stage", "impl", "--format", "json"]);
+  assert.equal(ok.status, 0, ok.stdout);
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(2)\""] });
+  assert.equal(sdd(dir, ["check", "--stage", "task"]).status, 0);
+  const cmdFail = sdd(dir, ["check", "--stage", "impl"]);
+  assert.match(cmdFail.stdout, /VERIF_COMMAND_FAIL/);
+});
+
+test("verification parser rejects empty mechanical verification", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.writeFileSync(path.join(dir, "docs/issues/invoice-reissue/verification.md"), "# Mechanical verification\n\n## Commands\n\n## Locked files\n\n");
+  const empty = sdd(dir, ["check", "--stage", "task"]);
+  assert.match(empty.stdout, /VERIF_EMPTY/);
 });
