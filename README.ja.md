@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.7 です。Node.js 18 以降が必要です。
+sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.8 です。Node.js 18 以降が必要です。
 
 issue の登録、プルリクエストの作成、`Closes #1` の記述は別のトラッカー連携スキルの範囲です。このパッケージはトラッカーと通信しません。
 
@@ -19,7 +19,7 @@ issue の登録、プルリクエストの作成、`Closes #1` の記述は別�
 ```text
 docs/
   knowledge/          ← 恒久の specs、decision/、steering/、lessons/
-  issues/<name>/      ← 変更概要、要件、設計、タスク、feedback（ブランチ上のみ）
+  issues/<name>/      ← 変更概要、要件、任意の設計、検証、feedback（ブランチ上のみ）
 ```
 
 スキル本文は英語です。Git のブランチ名は issue フォルダ名と同じにしてください（例: ブランチもフォルダも `invoice-fix`、または `PROJ-12-invoice-fix` のようにトラッカーキーを付ける）。
@@ -159,8 +159,9 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  R["/sdd-req"] --> D["/sdd-design"]
-  D --> V["/sdd-verify"]
+  R["/sdd-req"] --> V["/sdd-verify"]
+  R -. 任意 .-> D["/sdd-design"]
+  D --> V
   V --> I["/sdd-impl"]
   I --> F{内容のずれ}
   F -->|ある| X["/sdd-fix"]
@@ -171,11 +172,13 @@ flowchart LR
   Rv -->|OK| C["/sdd-close"]
 ```
 
+通常の流れは **req → verify → impl** です。DB スキーマ、認証・認可、外部連携、横断的なアーキテクチャなど、戻しにくい変更では verify の前に **`/sdd-design`** を挟んでください。`design.md` がある場合、検査は従来どおりトレーサビリティと設計を検証します。
+
 手順。**エージェントチャット**と書いてある操作はチャット、それ以外はターミナルです。
 
 1. **エージェントチャット:** ベースブランチで `/sdd-init`（変更の概要を作成。ブランチはまだ作らない）。
 2. **ターミナル:** `git checkout -b <name>`（init が決めた issue フォルダ名と同じ）。
-3. **エージェントチャット:** `/sdd-req` → `/sdd-design` → `/sdd-verify` → `/sdd-impl`。各スキルの指示どおりコミットする。ずれたら `/sdd-fix` してから続ける。
+3. **エージェントチャット:** `/sdd-req` → `/sdd-verify` → `/sdd-impl`（必要なら verify の前に `/sdd-design`）。各スキルの指示どおりコミットする。ずれたら `/sdd-fix` してから続ける。
 4. **エージェントチャット:** `/sdd-pr` で `sync-base` のあと PR 用のタイトルと本文（機能ポイント含む）を表示する。**人が** PR を開きレビューする。指摘は issue フォルダが残っているうちに `/sdd-fix` で直す。レビュー中に **`/sdd-fix`** したりベースをマージしたら、**`/sdd-pr`** をやり直し、PR 本文の **機能ポイント**節を更新する。
 5. **エージェントチャット:** 承認後 `/sdd-close` で `sync-base`、ベースのマージ、恒久ドキュメント更新、**`/sdd-pr` と違うときに PR 本文へ貼るための現在の機能ポイント**節の表示、issue フォルダ削除、コミット。**ターミナル:** close コミットを**同じ** PR に push し、人がマージする。close 後の再レビューは不要です — close は delta を恒久ドキュメントに載せ、id を振り直し、issue フォルダを消すだけで、CI の `check` が結果を見ます。**close のあと**の変更は新しい issue です。
 

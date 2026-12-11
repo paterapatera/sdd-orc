@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.7. Node.js 18 or later.
+**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.8. Node.js 18 or later.
 
 Registering tracker issues, opening pull requests, and writing `Closes #1` belong to a separate tracker skill. This package does not talk to a tracker.
 
@@ -19,7 +19,7 @@ Default docs root is `docs` (override with `npx @paterapatera/sdd-orc init --doc
 ```text
 docs/
   knowledge/          ← permanent specs, decision/, steering/, lessons/
-  issues/<name>/      ← change summary, requirements, design, verification, feedback (while on branch <name>)
+  issues/<name>/      ← change summary, requirements, optional design, verification, feedback (while on branch <name>)
 ```
 
 Skill text is **English**. Branch name must match the issue folder name (for example branch and folder `invoice-fix`, or `PROJ-12-invoice-fix` with a tracker prefix).
@@ -159,8 +159,9 @@ New behavior or a spec change. After init points you to `/sdd-req`:
 
 ```mermaid
 flowchart LR
-  R["/sdd-req"] --> D["/sdd-design"]
-  D --> V["/sdd-verify"]
+  R["/sdd-req"] --> V["/sdd-verify"]
+  R -. optional .-> D["/sdd-design"]
+  D --> V
   V --> I["/sdd-impl"]
   I --> F{Drift?}
   F -->|yes| X["/sdd-fix"]
@@ -171,11 +172,13 @@ flowchart LR
   Rv -->|yes| C["/sdd-close"]
 ```
 
+The default path is **req → verify → impl**. Run **`/sdd-design`** between req and verify when the change is hard to reverse or high risk (for example database schema, authentication, external integrations, or cross-cutting architecture). When `design.md` exists, the checker still validates traceability and design sections as before.
+
 Steps (**agent chat** unless noted):
 
 1. **Agent chat:** `/sdd-init` on the base branch (creates the change summary; no branch yet).
 2. **Terminal:** `git checkout -b <name>` (same name as the issue folder init chose).
-3. **Agent chat:** `/sdd-req` → `/sdd-design` → `/sdd-verify` → `/sdd-impl`; commit docs as each skill says. If docs or code drift, `/sdd-fix` then continue.
+3. **Agent chat:** `/sdd-req` → `/sdd-verify` → `/sdd-impl` (add `/sdd-design` before verify when needed); commit docs as each skill says. If docs or code drift, `/sdd-fix` then continue.
 4. **Agent chat:** `/sdd-pr` runs `sync-base`, then prints pull request title and body (including function points). **You** open the pull request and get review. Fix review findings with `/sdd-fix` on the same branch while the issue directory still exists. If you **`/sdd-fix`** or merge the base during review, rerun **`/sdd-pr`** and update the **Function points** section in the pull request body.
 5. **Agent chat:** After approval, `/sdd-close` runs `sync-base`, merges the base branch, updates permanent docs, prints the current **Function points** section for you to paste into the pull request body if it differs from `/sdd-pr`, removes the issue folder, and commits. **Terminal:** push the close commit to the **same** pull request; a human merges. You do not need a full re-review after close — close only lands the delta in permanent docs, renumbers ids, and deletes the issue directory; CI `check` covers the result. **After close**, further changes are a new issue.
 

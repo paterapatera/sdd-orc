@@ -34,7 +34,7 @@ test("init, update, and migrate install one shared script", () => {
   const created = initRepo(dir, ["--skills-dir", ".agents", "--skills-dir", ".claude", "--lang", "ja", "--runtime", "bun"]);
   assert.equal(created.status, 0, created.stderr + created.stdout);
   const config = JSON.parse(read(dir, "sdd.config.json"));
-  assert.equal(config.version, "1.2.7");
+  assert.equal(config.version, "1.2.8");
   assert.equal(config.formatVersion, 1);
   assert.equal(config.lang, "ja");
   assert.deepEqual(config.skillsDir, [".agents", ".claude"]);
@@ -881,7 +881,7 @@ test("init through close check ships one package version", () => {
   const config = JSON.parse(read(dir, "sdd.config.json"));
   assert.equal(version.status, 0, version.stderr);
   assert.equal(version.stdout.trim(), config.version);
-  assert.equal(config.version, "1.2.7");
+  assert.equal(config.version, "1.2.8");
   assert.match(read(dir, "docs/knowledge/specs/billing/invoice/spec.md"), /REQ-INV-1/);
   assert.doesNotMatch(read(dir, "src/invoice.js"), /-NEW-/);
 });
@@ -944,7 +944,8 @@ test("status lists phase and next skill", () => {
   commitAll(dir, "docs: proposal on main");
   git(["checkout", "-b", "invoice-reissue"], dir);
   const onBranch = sdd(dir, ["status"]);
-  assert.match(onBranch.stdout, /invoice-reissue: requirements -> \/sdd-design/);
+  assert.match(onBranch.stdout, /invoice-reissue: verification -> \/sdd-verify/);
+  assert.match(onBranch.stdout, /optional.*sdd-design|hard-to-reverse/i);
   writeInvoiceIssue(dir);
   writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""] });
   assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
@@ -1091,6 +1092,44 @@ test("update stops before overwriting when migrate is required and removes obsol
   assert.equal(updated.status, 0, updated.stderr);
   assert.match(updated.stderr, /UPDATE_REMOVED_SKILL/);
   assert.equal(fs.existsSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-legacy`)), false);
+});
+
+test("design-free issue passes verify, impl, apply, close without design.md", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.rmSync(path.join(dir, "docs/issues/invoice-reissue/design.md"));
+  commitAll(dir, "docs: requirements without design");
+  const afterReq = sdd(dir, ["status"]);
+  assert.match(afterReq.stdout, /verification -> \/sdd-verify/);
+  assert.match(afterReq.stdout, /hard-to-reverse|optional/i);
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    manual: ["[x] Confirm invoice on screen"],
+  });
+  commitAll(dir, "docs: verification");
+  assert.equal(sdd(dir, ["check", "--issue", "invoice-reissue"]).status, 0);
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
+  assert.equal(sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]).status, 0);
+  assert.equal(sdd(dir, ["apply", "--issue", "invoice-reissue"]).status, 0);
+  assert.doesNotMatch(read(dir, "src/invoice.js"), /-NEW-/);
+  const closed = sdd(dir, ["check", "--stage", "close", "--issue", "invoice-reissue"]);
+  assert.equal(closed.status, 0, closed.stdout);
+});
+
+test("design.md present still enforces traceability on impl check", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    files: ["test/invoice.test.js"],
+  });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
+  fs.unlinkSync(path.join(dir, "test/invoice.test.js"));
+  const missing = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.match(missing.stdout, /TRACEABILITY_TEST/);
 });
 
 test("check --stage verify writes verification-lock.json from verification.md", () => {

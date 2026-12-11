@@ -1642,7 +1642,6 @@ function validateClose(root, config, issue, files, docsOnly, quick, diags) {
     if (/^- \[ \]\s+Q\d+:/m.test(files.requirements)) diags.push(diag(`${config.docsDir}/issues/${issue}/requirements.md`, 1, "OPEN_QUESTIONS", "Resolve open questions before close"));
     return;
   }
-  if (!quick && !files.design) diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "CLOSE_DESIGN", "design.md is required before close"));
   const manualPath = verificationPaths(config, issue).md;
   for (const item of parseManualVerificationItems(files.verification)) {
     if (!item.done) diags.push(diag(manualPath, item.line, "CLOSE_MANUAL", `Manual verification item is unchecked: ${item.text}`));
@@ -1819,15 +1818,11 @@ function validateVerificationForImpl(root, config, issue, files, diags) {
 }
 
 function validateImpl(root, config, issue, files, diags) {
-  const quick = !files.requirements && !files.design && Boolean(files.proposal);
-  if (!quick && !files.design) {
-    diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "IMPL_DOCS", "design.md is required before impl verification"));
-    return;
-  }
   const manualPath = verificationPaths(config, issue).md;
   for (const item of parseManualVerificationItems(files.verification)) {
     if (!item.done) diags.push(diag(manualPath, item.line, "IMPL_HUMAN_PENDING", `Manual verification awaits: ${item.text}`, { note: true }));
   }
+  const quick = !files.requirements && !files.design && Boolean(files.proposal);
   if (quick || !files.design) return;
   validateAutomatedTraceability(root, config, issue, files, diags);
 }
@@ -1873,14 +1868,20 @@ function issueStatus(root, config, issue) {
   if (!files.requirements) {
     return { issue, onBranch, phase: "proposal", nextSkill: proposalQuick(files.proposal) ? "sdd-quick" : "sdd-req", detail: "Proposal written" };
   }
-  if (!files.design) return { issue, onBranch, phase: "requirements", nextSkill: "sdd-design", detail: "requirements.md written" };
+  return verificationIssueStatus(root, config, issue, files, onBranch);
+}
+
+function verificationIssueStatus(root, config, issue, files, onBranch) {
   const paths = verificationPaths(config, issue);
   const hasLock = Boolean(files.verificationLock) || fs.existsSync(path.join(root, paths.lock));
   if (files.verification && !hasLock) {
     return { issue, onBranch, phase: "verification", nextSkill: "sdd-verify", detail: "Run check --stage verify to lock verification.md" };
   }
   if (!files.verification) {
-    return { issue, onBranch, phase: "implementation", nextSkill: "sdd-impl", detail: "Design complete; add verification.md when a mechanical lock is needed" };
+    const detail = files.design
+      ? "design.md written; write verification.md"
+      : "requirements.md written; /sdd-design optional for hard-to-reverse changes";
+    return { issue, onBranch, phase: "verification", nextSkill: "sdd-verify", detail };
   }
   const pendingHuman = parseManualVerificationItems(files.verification).filter((item) => !item.done);
   if (pendingHuman.length) {

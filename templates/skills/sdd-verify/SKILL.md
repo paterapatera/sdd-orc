@@ -5,9 +5,9 @@ description: Lock mechanical verification before implementation. Use when the us
 
 # sdd-verify
 
-Docs directory: `__SDD_DOCS_DIR__`. Write verification text in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `design.md` is missing. Do not ask questions.
+Docs directory: `__SDD_DOCS_DIR__`. Write verification text in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `requirements.md` is missing on a normal issue. Do not ask questions.
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read requirements, design, and steering. Skip this skill for `/sdd-quick` issues that only need a small locked regression test (write `verification.md` inside `/sdd-quick` instead).
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read requirements, `design.md` when present, and steering. Skip this skill for `/sdd-quick` issues that only need a small locked regression test (write `verification.md` inside `/sdd-quick` instead).
 
 ## verification.md
 
@@ -37,7 +37,7 @@ Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `__SDD_RUNTIM
 
 Before handing off to `/sdd-impl`, reread `verification.md` against this list yourself. Fix each failure. Human Manual verification and the person's `manual ok` commit stay required; do not auto-check those steps.
 
-- Every non-Manual traceability id appears in locked file content, automated tests, or `verification.md`.
+- When `design.md` exists, every non-Manual traceability id appears in locked file content, automated tests, or `verification.md`. Without design, cover new requirement ids in locked files or tests as appropriate.
 - Locked files exist on disk before `check --stage verify`.
 - CI and Staging checks belong in implementation and pull request Post-merge verification, not in locked Local commands here.
 
