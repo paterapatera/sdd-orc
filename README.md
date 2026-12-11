@@ -73,15 +73,15 @@ Add `--issue <name>` or `--all` when you want a specific issue or every open iss
 
 If `/sdd-impl` should run your test suite automatically, set optional `testCommand` in `sdd.config.json`.
 
-### Mechanical verification lock (optional)
+### Mechanical verification lock
 
 Before implementation, you can **lock** mechanical checks so the implementation agent cannot weaken tests to pass:
 
 1. **`/sdd-verify`** writes `docs/issues/<name>/verification.md` (`# Mechanical verification`, `## Commands`, `## Locked files`, optional `## Manual verification`). Each locked path must already exist (typically **failing** acceptance or regression tests).
 2. Run `check --stage verify` — it writes `verification-lock.json` (content hashes).
-3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands, checks requirement ids in tests or locked files, and still runs `testCommand` when set.
+3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands, and when `design.md` is present checks requirement ids in automated tests, locked files, or `verification.md`, and still runs `testCommand` when set.
 
-Issues without `verification.md` keep the previous behavior. Quick fixes can use the same files when `/sdd-quick` adds a regression test.
+Lock checks are skipped for issues without `verification.md`. Quick fixes can use the same files when `/sdd-quick` adds a regression test.
 
 ## Sync base branch (`sync-base`)
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.9
+
+- README / README.ja: remove stale 「タスク」 wording; align EN/JA on verification lock, `TRACEABILITY_TEST` when `design.md` is present, and manual verification in `verification.md`.
+
 ## 1.2.8
 
 - **Optional `/sdd-design`:** the default feature path is **req → verify → impl** (`design.md` is optional). Use `/sdd-design` between `/sdd-req` and `/sdd-verify` for hard-to-reverse or high-risk work (database schema, auth, external integrations, cross-cutting architecture). When `design.md` is present, traceability and design checks are unchanged.
