@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.4 です。Node.js 18 以降が必要です。
+sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.5 です。Node.js 18 以降が必要です。
 
 issue の登録、プルリクエストの作成、`Closes #1` の記述は別のトラッカー連携スキルの範囲です。このパッケージはトラッカーと通信しません。
 
@@ -211,6 +211,8 @@ GitHub Issues で進捗を管理するときの例です（issue や PR の作�
 | `config-or-code` | リポジトリの設定やアプリコードで守る。 |
 | `sdd-orc-skill` | sdd-orc のスキルや検査スクリプトを変える。 |
 | `team-process` | steering・設定・コード・sdd-orc の外にある**チームの運用ルール**（例: 要件に載せる前に仕様の決定をバックログに残す）。採用時は **`/sdd-init` ではなく**、チームで合意するための短いルール案を表示する。 |
+
+**Target** を決めるときや採用で確認するときは、機械的に守れるルールは **`steering`** の文より **`config-or-code`**（テスト・リンター・型・スクリプト・CI）を優先し、設定やコードで表現しづらい指針だけ **`steering`** にします。
 
 採用時、steering や config は **`/sdd-init ...`** で新 issue に繋ぎます。sdd-orc-skill は sdd-orc 側の変更案を出します。**`/sdd-lessons`** の一覧は **A〜D のどれか一つ**にだけ載せます（日付や件数の細かい条件はスキル本文にあります）。**A** — まだ判断していない。**B** — 保留や却下のあとに再発した。**C** — 試行中で、有効と判断できる。**D** — 試行中または有効のあとに再発した。close では steering を直しません。教訓は削除しません。要件や実装のスキルが読むのは **steering だけ**で、教訓ページは読みません。通常の `check` で教訓ページが変わったとき、索引だけ自動で直ることがあり、そのとき短いメモが出ます。
 

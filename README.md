@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.4. Node.js 18 or later.
+**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.5. Node.js 18 or later.
 
 Registering tracker issues, opening pull requests, and writing `Closes #1` belong to a separate tracker skill. This package does not talk to a tracker.
 
@@ -211,6 +211,8 @@ A **lead** runs **`/sdd-lessons`** on a schedule (for example `/sdd-lessons revi
 | `config-or-code` | Enforce via config or application code in the repo. |
 | `sdd-orc-skill` | Change sdd-orc skills or the checker script. |
 | `team-process` | A human team rule outside steering, config, code, and sdd-orc (for example record spec decisions in the backlog). On adopt, `/sdd-lessons` prints a short team-rule proposal to agree elsewhere — not `/sdd-init`. |
+
+When you choose or confirm a **Target**, prefer **`config-or-code`** (tests, linters, types, scripts, CI) over **`steering`** whenever the rule can be enforced mechanically; use **`steering`** only for guidance that cannot reasonably live in config or code.
 
 On adopt, steering and config lessons print **`/sdd-init ...`** for a **new issue**; sdd-orc-skill lessons print a change proposal for sdd-orc. **`/sdd-lessons`** shows each lesson in **exactly one** of groups **A–D** (date and count rules are in the skill): **A** — not yet judged; **B** — recurred after hold or reject; **C** — on trial and ready to judge effective; **D** — recurred after trial or effective. Lessons are never deleted; status lives in `lessons/`. Work skills read **steering** only, not lesson pages. Plain `check` may regenerate `lessons/index.md` when lesson pages change and prints a short note so you can commit the diff.
 
