@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.5
+
+- **`/sdd-lessons` and `/sdd-close`:** document that lesson **Target** selection and adoption should prefer **`config-or-code`** (tests, linters, types, scripts, CI) over **`steering`** prose whenever the rule can be enforced mechanically; reserve **`steering`** for guidance that cannot reasonably live in config or code. On **D** recurrence for a **`steering`** lesson, consider moving to **`config-or-code`** instead of adding more steering text.
+- README / README.ja: one sentence in the lessons **Target** section on preferring mechanical prevention over **`steering`**.
+
 ## 1.2.4
 
 - README / README.ja: junior-friendly clarifications (delta, EI/EO/EQ, lesson statuses and A–D groups, Occurrence log / Review closes / Last reviewed, scored choices, Resync, re-close, renumber code collision).

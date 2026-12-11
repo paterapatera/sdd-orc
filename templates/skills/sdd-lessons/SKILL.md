@@ -63,6 +63,10 @@ Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Stop unless it p
 
 Each lesson **`## Target`** is where the policy must eventually live. Close sets a provisional Target; the lead may correct it on adopt.
 
+When **choosing or confirming Target** on adopt, **prefer `config-or-code`** (tests, linters, types, scripts, CI) over **`steering`** whenever the rule can be enforced mechanically. Reserve **`steering`** for guidance that cannot reasonably be enforced in config or code.
+
+When a **`steering`** lesson **recurs** (for example group **D** — ineffective candidate), consider **moving Target to `config-or-code`** rather than adding more steering prose.
+
 | Target | Meaning | On adopt (A/B) |
 | --- | --- | --- |
 | `steering` | Belongs in `__SDD_KNOWLEDGE_DIR__/steering/` (AI-read product and engineering context). | One **`/sdd-init ...`** chat line with the usual Impact shape; Steering lists the files to change. |
