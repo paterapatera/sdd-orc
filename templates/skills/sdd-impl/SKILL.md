@@ -7,7 +7,7 @@ description: Implement the unchecked major tasks for the current SDD issue. Use 
 
 Docs directory: `__SDD_DOCS_DIR__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `task.md` is missing.
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue documents plus the current specs and the issue delta together. Do not edit `__SDD_KNOWLEDGE_DIR__/specs/`, `decision/`, or `steering/`.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue documents plus the current specs and the issue delta together. Do not edit `__SDD_KNOWLEDGE_DIR__/specs/`, `decision/`, or `steering/`. When `verification-lock.json` exists, treat `verification.md`, `verification-lock.json`, and every path in its `## Locked files` section as **read-only**. Do not weaken, skip, delete, or rewrite those tests or checks to pass. If they are wrong, stop and report that verification must be revised through `/sdd-task` with human approval.
 
 ## Execution
 
@@ -20,7 +20,7 @@ Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue d
 
 Refer to requirement ids only in test names and comments. Commit the checked work with the proposal Impact type. When the feature name starts with a tracker key, use that key as the commit scope and write the description in `__SDD_LANG__`. Stage the issue directory and the files this implementation changed. Do not use `git add -A` or `git add .`.
 
-Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, checks that automated test files reference each non-Manual traceability id, and reports unchecked implementation tasks separately from human Manual verification (notes, not failures). Do not check Manual verification majors automatically.
+Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks that automated test files reference each non-Manual traceability id, and reports unchecked implementation tasks separately from human Manual verification (notes, not failures). Do not check Manual verification majors automatically.
 
 When every non-Manual major is checked and that check passes, ask whether to continue with **`/sdd-pr`** to print the pull request title and body. Do not run **`/sdd-pr`** unless the user agrees.
 

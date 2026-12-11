@@ -7,6 +7,7 @@ import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERS
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
+import { lockVerificationAtTask, readVerificationLock, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
 const SPEC_FILES = ["spec.md", "interfaces.md", "data.md", "quality.md"];
 const AUTO_TEST_LEVELS = TEST_LEVELS.filter((level) => level !== "Manual");
@@ -1331,6 +1332,8 @@ function readIssue(root, config, issue) {
     research: read("research.md"),
     task: read("task.md"),
     feedback: read("feedback.md"),
+    verification: read("verification.md"),
+    verificationLock: read("verification-lock.json"),
   };
 }
 
@@ -1363,6 +1366,9 @@ function staticIssueDiags(root, config, issue, stage) {
   if (files.design) validateDesignMechanical(files, config, issue, diags);
   if (files.task && files.design) validateTasks(files, config, issue, diags);
   if (files.research) validateResearch(files.research, delta, diags, config, issue);
+  if (files.verification) validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags);
+  if (stage === "task" && files.verification) lockVerificationAtTask(root, config, issue, files.verification, diags);
+  if (stage === "impl" || stage === "close") validateVerificationForImpl(root, config, issue, files, diags);
   if (stage === "close") validateClose(root, config, issue, files, docsOnly, quick, diags);
   if (stage === "impl") validateImpl(root, config, issue, files, diags);
   return { diags, deltas, docsOnly, quick };
@@ -1825,8 +1831,29 @@ function idNeedsAutomatedTest(levels) {
   return parsed.some((level) => AUTO_TEST_LEVELS.includes(level));
 }
 
+function validateVerificationForImpl(root, config, issue, files, diags) {
+  const paths = verificationPaths(config, issue);
+  const hasMd = Boolean(files.verification);
+  const hasLock = Boolean(files.verificationLock) || fs.existsSync(path.join(root, paths.lock));
+  if (!hasMd && !hasLock) return;
+  if (hasMd && !hasLock) {
+    diags.push(diag(paths.lock, 1, "VERIF_LOCK_MISSING", "Run check --stage task after verification.md is final to create verification-lock.json before implementation"));
+    return;
+  }
+  if (!hasMd && hasLock) {
+    diags.push(diag(paths.md, 1, "VERIF_LOCK_ORPHAN", "verification-lock.json exists without verification.md"));
+    return;
+  }
+  validateVerificationLockIntegrity(root, config, issue, files.verification, diags);
+}
+
 function validateImpl(root, config, issue, files, diags) {
-  if (!files.design || !files.task) {
+  const quick = !files.requirements && !files.design && !!files.task;
+  if (!files.task) {
+    diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "IMPL_DOCS", "task.md is required before impl verification"));
+    return;
+  }
+  if (!quick && !files.design) {
     diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "IMPL_DOCS", "design.md and task.md are required before impl verification"));
     return;
   }
@@ -1838,6 +1865,7 @@ function validateImpl(root, config, issue, files, diags) {
   for (const major of majors.filter((item) => isManualMajor(item.title) && !item.done)) {
     diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "IMPL_HUMAN_PENDING", `Task ${major.id} awaits human verification`, { note: true }));
   }
+  if (quick || !files.design) return;
   const section = sectionText(files.design, "Requirements Traceability");
   if (/^\s*none\s*$/i.test(section.trim())) return;
   const rows = markdownTable(section);
@@ -2010,8 +2038,20 @@ function runCheck(root, config, opts) {
       validateCloseTreeChecks(root, config, issue, diags);
     }
   }
-  if (opts.stage === "impl" && issuePresent) runTestCommand(root, config, diags);
+  if (opts.stage === "impl" && issuePresent) {
+    runTestCommand(root, config, diags);
+    runLockedVerification(root, config, issue, diags);
+  }
   return { code: exitCode(diags), stdout: checkOutput(diags, opts.format, issue && (issuePresent || !opts.allowMissing) ? `issue ${issue}` : "tree"), stderr: "" };
+}
+
+function runLockedVerification(root, config, issue, diags) {
+  const paths = verificationPaths(config, issue);
+  const lockAbs = path.join(root, paths.lock);
+  const lock = readVerificationLock(lockAbs);
+  if (!lock || lock.invalid || !Array.isArray(lock.commands) || !lock.commands.length) return;
+  if (diags.some((item) => item.rule.startsWith("VERIF_") && !item.note)) return;
+  runVerificationCommands(root, lock.commands, diags);
 }
 
 function checkOutput(diags, format, scope) {

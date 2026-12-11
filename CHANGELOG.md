@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.6
+
+- **Mechanical verification lock:** optional `verification.md` and `check --stage task` write `verification-lock.json` before implementation. `check --stage impl` detects changes to locked files or definitions, runs locked commands, and keeps optional `testCommand` behavior when no lock exists.
+- **`/sdd-task`**, **`/sdd-impl`**, **`/sdd-quick`:** document fixing failing tests and commands before impl; implementation must not edit locked verification files without human approval via `/sdd-task`.
+- README / README.ja: junior-friendly explanation of the lock flow.
+
 ## 1.2.5
 
 - **`/sdd-lessons` and `/sdd-close`:** document that lesson **Target** selection and adoption should prefer **`config-or-code`** (tests, linters, types, scripts, CI) over **`steering`** prose whenever the rule can be enforced mechanically; reserve **`steering`** for guidance that cannot reasonably live in config or code. On **D** recurrence for a **`steering`** lesson, consider moving to **`config-or-code`** instead of adding more steering text.

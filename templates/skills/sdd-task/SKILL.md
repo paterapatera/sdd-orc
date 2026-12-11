@@ -61,6 +61,26 @@ This example passes `check` with the `/sdd-req` and `/sdd-design` examples. Keep
 
 Write the CI and Staging test code during implementation, and do not run those suites here. Human checks are only those a person can do before close. A visual check that needs a deployed environment is Staging.
 
+## Mechanical verification (`verification.md`)
+
+Before `/sdd-impl`, fix what will **mechanically** prove the change (commands and automated tests), not only task checkboxes or narrative review.
+
+Create `verification.md` in this issue directory with `# Mechanical verification`, a `## Commands` list (shell commands that must exit 0 before implementation is done — usually include `testCommand` from `sdd.config.json` when set), and a `## Locked files` list of repository-relative paths. Each locked file must **already exist** when you lock (write failing acceptance or regression tests here, before production code catches up). `/sdd-impl` must not edit `verification.md`, `verification-lock.json`, or locked file contents to make checks pass. If a locked test is wrong or requirements changed, stop and ask a person to update verification via `/sdd-task` first.
+
+```markdown
+# Mechanical verification
+
+## Commands
+
+- npm test
+
+## Locked files
+
+- test/billing/invoice_issue.test.js
+```
+
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage task --issue <feature>`. The task-stage check writes `verification-lock.json` (content hashes). Commit `task.md` and `verification.md` together; commit `verification-lock.json` in the same docs commit or immediately after the lock step succeeds.
+
 ## Review
 
 Before Finish or handing off to `/sdd-impl`, reread `task.md` against this list yourself. Fix each failure. Human Manual verification and the person's `manual ok` commit stay required; do not auto-check those steps.
@@ -71,4 +91,4 @@ Before Finish or handing off to `/sdd-impl`, reread `task.md` against this list 
 - CI and Staging tests appear as minor items but are not run during `/sdd-task`.
 - Task granularity matches the design test levels (automated vs Manual/Human).
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then commit only this issue directory as `docs`.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `check --stage task` when `verification.md` exists, then commit only this issue directory (including `verification-lock.json` when used) as `docs`.
