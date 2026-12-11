@@ -154,7 +154,30 @@ export function validateVerificationFilesExist(root, parsed, mdPath, diags) {
   return ok;
 }
 
-export function lockVerificationAtTask(root, config, issue, verificationText, diags) {
+export function parseManualVerificationItems(text) {
+  const items = [];
+  if (!text) return items;
+  let section = false;
+  const lines = text.split("\n");
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const h2 = /^##\s+(.+?)\s*$/.exec(line);
+    if (h2) {
+      section = h2[1].trim().toLowerCase() === "manual verification";
+      continue;
+    }
+    if (!section) continue;
+    const item = /^\s*-\s+\[([ xX])\]\s+(.+?)\s*$/.exec(line);
+    if (item) items.push({ done: item[1].toLowerCase() === "x", text: item[2].trim(), line: index + 1 });
+  }
+  return items;
+}
+
+export function isVerifyStage(stage) {
+  return stage === "verify" || stage === "verification";
+}
+
+export function lockVerification(root, config, issue, verificationText, diags) {
   const paths = verificationPaths(config, issue);
   const parsed = validateVerificationMarkdown(verificationText, paths.md, diags);
   if (!parsed) return false;
@@ -174,7 +197,7 @@ export function validateVerificationLockIntegrity(root, config, issue, verificat
   if (!parsed) return;
   const digest = verificationDefinitionDigest(parsed);
   if (digest !== lock.definitionSha256) {
-    diags.push(diag(paths.md, 1, "VERIF_LOCK_DEFINITION", "verification.md changed after lock; re-run /sdd-task and check --stage task with human approval"));
+    diags.push(diag(paths.md, 1, "VERIF_LOCK_DEFINITION", "verification.md changed after lock; re-run /sdd-verify and check --stage verify with human approval"));
     return;
   }
   if (JSON.stringify(lock.commands) !== JSON.stringify(parsed.commands)) {

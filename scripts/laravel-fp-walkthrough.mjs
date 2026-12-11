@@ -133,19 +133,20 @@ none
 ## Migration
 none
 `);
-fs.writeFileSync(path.join(issueDir, "task.md"), `# Tasks
+fs.writeFileSync(path.join(issueDir, "verification.md"), `# Mechanical verification
 
-- [x] 1. ログ追加 (P)
-  - 1.1 Registrar にログを追加
-    - Requirements: REQ-ANR-NEW-1
-  - 1.2 Unit テスト
-    - Requirements: REQ-ANR-NEW-1
-- [ ] 2. Manual verification
-  - Depends on: 1
-  - 2.1 画面で下書き保存
-    - Requirements: REQ-ANR-NEW-1
-  - 2.2 ログ出力を目視
-    - Requirements: REQ-ANR-NEW-1
+## Commands
+
+- ./vendor/bin/pest --filter=SddOrcSmokeTest
+
+## Locked files
+
+- tests/Unit/Announcements/SddOrcSmokeTest.php
+
+## Manual verification
+
+- [ ] 画面で下書き保存
+- [ ] ログ出力を目視
 `);
 fs.mkdirSync(path.join(fp, "tests/Unit/Announcements"), { recursive: true });
 fs.appendFileSync(
@@ -169,9 +170,11 @@ step("check allow-missing (hotfix)", () => {
   return result;
 });
 step("manual ok", () => {
-  const task = fs.readFileSync(path.join(issueDir, "task.md"), "utf8").replace("- [ ] 2. Manual", "- [x] 2. Manual");
-  fs.writeFileSync(path.join(issueDir, "task.md"), task);
-  return { status: 0, stdout: "task checked", stderr: "" };
+  fs.writeFileSync(
+    path.join(issueDir, "verification.md"),
+    fs.readFileSync(path.join(issueDir, "verification.md"), "utf8").replaceAll("- [ ]", "- [x]"),
+  );
+  return { status: 0, stdout: "manual checked", stderr: "" };
 });
 step("apply", () => sdd(["apply", "--issue", "sdd-orc-smoke"]));
 step("check close", () => sdd(["check", "--stage", "close", "--issue", "sdd-orc-smoke"]));

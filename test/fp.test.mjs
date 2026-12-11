@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { countDeltaItems, countIssueFunctionPoints, formatFpForPullRequest, formatFpReport, isCountableId, itemId, pointsForId } from "../src/script/fp.mjs";
 import { parseDeltaMarkdown } from "../src/script/delta.mjs";
-import { commitAll, git, initRepo, sdd, tempRepo, writeInvoiceIssue, writeSteering, attachReqProcess } from "./helpers.mjs";
+import { appendInvoiceTestIds, commitAll, git, initRepo, sdd, tempRepo, writeInvoiceIssue, writeSteering, attachReqProcess } from "./helpers.mjs";
 
 test("itemId and pointsForId follow custom NESMA estimated weights", () => {
   assert.equal(itemId("REQ-INV-1: Issue"), "REQ-INV-1");
@@ -319,12 +319,12 @@ When c, the system SHALL c.
 });
 
 test("quick issue and missing requirements are not counted", () => {
-  const quick = countIssueFunctionPoints({ requirements: "", design: "", task: "# Tasks\n- [ ] 1. x\n" });
+  const quick = countIssueFunctionPoints({ requirements: "", design: "", proposal: "# Quick\n" });
   assert.equal(quick.skipped, true);
   assert.equal(quick.reason, "quick_issue");
   assert.equal(quick.total, 0);
 
-  const reverseOnly = countIssueFunctionPoints({ requirements: "# x\n", design: "", task: "" });
+  const reverseOnly = countIssueFunctionPoints({ requirements: "# x\n", design: "", proposal: "" });
   assert.equal(reverseOnly.skipped, false);
   assert.equal(reverseOnly.total, 0);
 });
@@ -596,11 +596,7 @@ The system SHALL expose invoice issue.
       "| REQ-INV-NEW-1 | InvoiceService | Integration |\n| IF-INV-NEW-1 | InvoiceService | Contract |",
     ),
   );
-  const task = fs.readFileSync(path.join(dir, "docs/issues/invoice-reissue/task.md"), "utf8");
-  fs.writeFileSync(
-    path.join(dir, "docs/issues/invoice-reissue/task.md"),
-    task.replace("Requirements: REQ-INV-NEW-1", "Requirements: REQ-INV-NEW-1, IF-INV-NEW-1"),
-  );
+  appendInvoiceTestIds(dir, ["IF-INV-NEW-1"]);
   commitAll(dir, "docs: add interface");
   assert.equal(sdd(dir, ["apply", "--issue", "invoice-reissue"]).status, 0);
   assert.match(fs.readFileSync(path.join(dir, "docs/knowledge/specs/billing/invoice/interfaces.md"), "utf8"), /IF-INV-1/);
@@ -683,14 +679,6 @@ none
 
 ## Migration
 none
-`);
-  fs.writeFileSync(path.join(issue, "task.md"), `# Tasks
-
-- [x] 1. Remove API (P)
-  - 1.1 Drop contract
-    - Requirements: IF-INV-1
-  - 1.2 Remove tests
-    - Requirements: IF-INV-1
 `);
   commitAll(dir, "docs: retire if proposal");
   assert.equal(sdd(dir, ["stamp", "--issue", "retire-if"]).status, 0);
@@ -937,14 +925,6 @@ none
 
 ## Migration
 none
-`);
-  fs.writeFileSync(path.join(issue, "task.md"), `# Tasks
-
-- [x] 1. Wording (P)
-  - 1.1 Update spec text
-    - Requirements: REQ-INV-1
-  - 1.2 Update integration test
-    - Requirements: REQ-INV-1
 `);
   commitAll(dir, "docs: tweak proposal");
   assert.equal(sdd(dir, ["stamp", "--issue", "invoice-tweak"]).status, 0);

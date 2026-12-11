@@ -29,7 +29,7 @@ Inside a steering section, write sub-headings two levels deeper than in the perm
 
 ## Review
 
-Before Finish or handing off to `/sdd-task`, reread both files against this list yourself. Fix each failure. Do not treat this list as a substitute for the person's Manual verification later.
+Before Finish or handing off to `/sdd-verify`, reread both files against this list yourself. Fix each failure. Do not treat this list as a substitute for the person's Manual verification later.
 
 - Every requirements delta id appears in Requirements Traceability with a test level that matches how it will be verified (Manual only when a person must look).
 - No two traced ids share the same obligation in conflicting ways; MODIFIED text matches the requirements delta.

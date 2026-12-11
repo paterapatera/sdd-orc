@@ -7,7 +7,7 @@ import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERS
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
-import { lockVerificationAtTask, readVerificationLock, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
+import { isVerifyStage, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
 const SPEC_FILES = ["spec.md", "interfaces.md", "data.md", "quality.md"];
 const AUTO_TEST_LEVELS = TEST_LEVELS.filter((level) => level !== "Manual");
@@ -1345,8 +1345,11 @@ function staticIssueDiags(root, config, issue, stage) {
   const files = readIssue(root, config, issue);
   if (!fs.existsSync(files.dir)) return [diag(`${config.docsDir}/issues/${issue}`, 1, "ISSUE_NOT_FOUND", "Create the issue directory before running this command")];
   const diags = [];
-  const docsOnly = proposalType(files.proposal) === "docs" && !files.design && !files.task;
-  const quick = !files.requirements && !files.design && !!files.task;
+  const docsOnly = proposalType(files.proposal) === "docs" && !files.design;
+  const quick = !files.requirements && !files.design && Boolean(files.proposal);
+  if (files.task) {
+    diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "ISSUE_TASK_OBSOLETE", "task.md was removed; delete it and use verification.md with /sdd-verify"));
+  }
   const deltas = [];
   if (files.requirements) deltas.push(parseDeltaMarkdown(files.requirements, "requirements"));
   if (files.design) deltas.push(parseDeltaMarkdown(files.design, "design"));
@@ -1364,10 +1367,12 @@ function staticIssueDiags(root, config, issue, stage) {
   validateDeltaIds(root, config, delta, diags);
   if (files.design) validateTraceability(files, delta, config, issue, diags);
   if (files.design) validateDesignMechanical(files, config, issue, diags);
-  if (files.task && files.design) validateTasks(files, config, issue, diags);
+  if (files.design && !quick && stage === "impl") {
+    validateAutomatedTraceability(root, config, issue, files, diags);
+  }
   if (files.research) validateResearch(files.research, delta, diags, config, issue);
   if (files.verification) validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags);
-  if (stage === "task" && files.verification) lockVerificationAtTask(root, config, issue, files.verification, diags);
+  if (isVerifyStage(stage) && files.verification) lockVerification(root, config, issue, files.verification, diags);
   if (stage === "impl" || stage === "close") validateVerificationForImpl(root, config, issue, files, diags);
   if (stage === "close") validateClose(root, config, issue, files, docsOnly, quick, diags);
   if (stage === "impl") validateImpl(root, config, issue, files, diags);
@@ -1516,7 +1521,6 @@ function validateTraceability(files, delta, config, issue, diags) {
     if (!sectionText(files.design, "Testing Strategy").includes(ears.suite)) {
       diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "TRACEABILITY", `Testing Strategy must include ${ears.suite}`));
     }
-    if (files.task && !files.task.includes(ears.suite)) diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "TRACEABILITY", `task.md must include ${ears.suite}`));
     return;
   }
   const rows = markdownTable(section);
@@ -1541,40 +1545,6 @@ function markdownTable(section) {
   return rows;
 }
 
-function parseTasks(task) {
-  const majors = [];
-  let current = null;
-  let currentMinor = null;
-  for (const line of task.split("\n")) {
-    const major = /^- \[([ xX])\] (\d+)\.\s+(.*)$/.exec(line);
-    if (major) {
-      current = { id: Number(major[2]), done: major[1].toLowerCase() === "x", title: major[3], depends: [], requirements: [], minors: [] };
-      majors.push(current);
-      currentMinor = null;
-      continue;
-    }
-    const minor = /^\s+- (\d+\.\d+)\s/.exec(line);
-    if (minor && current) {
-      currentMinor = { id: minor[1], requirements: [] };
-      current.minors.push(currentMinor);
-      continue;
-    }
-    const depends = /^\s+- Depends on:\s*(.+)$/.exec(line);
-    if (depends && current) current.depends = depends[1].split(",").map((item) => Number(item.trim())).filter((item) => !Number.isNaN(item));
-    const req = /^\s+- Requirements:\s*(.+)$/.exec(line);
-    if (req && current) {
-      const ids = req[1].split(",").map((item) => item.trim()).filter(Boolean);
-      if (currentMinor) currentMinor.requirements.push(...ids);
-      else current.requirements.push(...ids);
-    }
-  }
-  return majors;
-}
-
-function isManualMajor(title) {
-  return /manual\s+verification/i.test(title.replace(/\s*\(P\)\s*$/i, "").trim());
-}
-
 function validateDesignMechanical(files, config, issue, diags) {
   const section = sectionText(files.design, "Requirements Traceability");
   if (/^\s*none\s*$/i.test(section.trim())) return;
@@ -1584,32 +1554,31 @@ function validateDesignMechanical(files, config, issue, diags) {
   }
 }
 
-function validateTasks(files, config, issue, diags) {
-  const majors = parseTasks(files.task);
-  const ids = new Set(majors.map((item) => item.id));
-  for (const major of majors) {
-    for (const dep of major.depends) {
-      if (!ids.has(dep) || dep >= major.id) diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "TASK_DEPENDS", `Task ${major.id} depends on ${dep}, which must be a smaller existing task`));
-    }
-    if (major.minors.length && (major.minors.length < 2 || major.minors.length > 6)) {
-      diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "TASK_MINOR_COUNT", `Task ${major.id} needs 2 to 6 minor items, found ${major.minors.length}`));
+function traceabilityTestBlob(root, config, files) {
+  const tests = loadTestFileTexts(root, config);
+  let blob = [...tests.values()].join("\n");
+  if (files.verification) {
+    blob = `${blob}\n${files.verification}`;
+    const parsed = parseVerificationMarkdown(files.verification);
+    for (const rel of parsed.files) {
+      const abs = path.join(root, rel);
+      if (fs.existsSync(abs) && !fs.statSync(abs).isDirectory()) blob = `${blob}\n${fs.readFileSync(abs, "utf8")}`;
     }
   }
-  const manual = majors.filter((item) => isManualMajor(item.title));
-  if (manual.length && manual.some((item) => item.id !== Math.max(...majors.map((entry) => entry.id)))) {
-    diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "TASK_MANUAL_ORDER", "Manual verification must be the last major task"));
-  }
-  if (files.traceRows) {
-    const mentioned = new Set(majors.flatMap((item) => [...item.requirements, ...item.minors.flatMap((minor) => minor.requirements)]));
-    for (const row of files.traceRows) if (!mentioned.has(row[0])) diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "TASK_REQUIREMENTS", `${row[0]} is missing from task requirements`));
-    for (const id of mentioned) if (!files.traceRows.some((row) => row[0] === id)) diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "TASK_REQUIREMENTS", `${id} is not in Requirements Traceability`));
-    for (const major of majors) {
-      if (isManualMajor(major.title)) continue;
-      for (const minor of major.minors) {
-        if (!minor.requirements.length) {
-          diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "TASK_MINOR_REQUIREMENTS", `Minor ${minor.id} needs Requirements: <ids>, or move the check into a Manual verification major`));
-        }
-      }
+  return blob;
+}
+
+function validateAutomatedTraceability(root, config, issue, files, diags) {
+  const section = sectionText(files.design, "Requirements Traceability");
+  if (/^\s*none\s*$/i.test(section.trim())) return;
+  const rows = markdownTable(section);
+  const blob = traceabilityTestBlob(root, config, files);
+  for (const row of rows) {
+    if (!idNeedsAutomatedTest(row[2] || "")) continue;
+    const id = row[0];
+    const pattern = new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+    if (!pattern.test(blob)) {
+      diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "TRACEABILITY_TEST", `${id} has no reference in automated tests, locked files, or verification.md`));
     }
   }
 }
@@ -1673,9 +1642,11 @@ function validateClose(root, config, issue, files, docsOnly, quick, diags) {
     if (/^- \[ \]\s+Q\d+:/m.test(files.requirements)) diags.push(diag(`${config.docsDir}/issues/${issue}/requirements.md`, 1, "OPEN_QUESTIONS", "Resolve open questions before close"));
     return;
   }
-  const majors = files.task ? parseTasks(files.task) : [];
-  if (!quick && !files.design) diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "CLOSE_TASKS", "design.md is required before close"));
-  if (!files.task || majors.some((item) => !item.done)) diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "CLOSE_TASKS", "Every major task must be checked"));
+  if (!quick && !files.design) diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "CLOSE_DESIGN", "design.md is required before close"));
+  const manualPath = verificationPaths(config, issue).md;
+  for (const item of parseManualVerificationItems(files.verification)) {
+    if (!item.done) diags.push(diag(manualPath, item.line, "CLOSE_MANUAL", `Manual verification item is unchecked: ${item.text}`));
+  }
   ensureLessonsIndexOnClose(root, config);
   const knowledge = loadTree(root, kdir(config));
   validateCloseLessons(config, issue, files, knowledge, diags, kdir(config));
@@ -1837,7 +1808,7 @@ function validateVerificationForImpl(root, config, issue, files, diags) {
   const hasLock = Boolean(files.verificationLock) || fs.existsSync(path.join(root, paths.lock));
   if (!hasMd && !hasLock) return;
   if (hasMd && !hasLock) {
-    diags.push(diag(paths.lock, 1, "VERIF_LOCK_MISSING", "Run check --stage task after verification.md is final to create verification-lock.json before implementation"));
+    diags.push(diag(paths.lock, 1, "VERIF_LOCK_MISSING", "Run check --stage verify after verification.md is final to create verification-lock.json before implementation"));
     return;
   }
   if (!hasMd && hasLock) {
@@ -1848,37 +1819,17 @@ function validateVerificationForImpl(root, config, issue, files, diags) {
 }
 
 function validateImpl(root, config, issue, files, diags) {
-  const quick = !files.requirements && !files.design && !!files.task;
-  if (!files.task) {
-    diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "IMPL_DOCS", "task.md is required before impl verification"));
-    return;
-  }
+  const quick = !files.requirements && !files.design && Boolean(files.proposal);
   if (!quick && !files.design) {
-    diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "IMPL_DOCS", "design.md and task.md are required before impl verification"));
+    diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "IMPL_DOCS", "design.md is required before impl verification"));
     return;
   }
-  const majors = parseTasks(files.task);
-  for (const major of majors) {
-    if (major.done || isManualMajor(major.title)) continue;
-    diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "IMPL_TASK_OPEN", `Task ${major.id} ${major.title.replace(/\s*\(P\)\s*$/i, "").trim()} is not checked`));
-  }
-  for (const major of majors.filter((item) => isManualMajor(item.title) && !item.done)) {
-    diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "IMPL_HUMAN_PENDING", `Task ${major.id} awaits human verification`, { note: true }));
+  const manualPath = verificationPaths(config, issue).md;
+  for (const item of parseManualVerificationItems(files.verification)) {
+    if (!item.done) diags.push(diag(manualPath, item.line, "IMPL_HUMAN_PENDING", `Manual verification awaits: ${item.text}`, { note: true }));
   }
   if (quick || !files.design) return;
-  const section = sectionText(files.design, "Requirements Traceability");
-  if (/^\s*none\s*$/i.test(section.trim())) return;
-  const rows = markdownTable(section);
-  const tests = loadTestFileTexts(root, config);
-  const testBlob = [...tests.values()].join("\n");
-  for (const row of rows) {
-    if (!idNeedsAutomatedTest(row[2] || "")) continue;
-    const id = row[0];
-    const pattern = new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
-    if (!pattern.test(testBlob)) {
-      diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "IMPL_TEST_MISSING", `${id} has no reference in automated test files`));
-    }
-  }
+  validateAutomatedTraceability(root, config, issue, files, diags);
 }
 
 function runTestCommand(root, config, diags) {
@@ -1915,7 +1866,7 @@ function issueStatus(root, config, issue) {
   }
   const files = readIssue(root, config, issue);
   const type = proposalType(files.proposal);
-  const quick = !files.requirements && !files.design && !!files.task;
+  const quick = !files.requirements && !files.design && Boolean(files.proposal);
   if (!files.proposal) return { issue, onBranch, phase: "init", nextSkill: "sdd-init", detail: "proposal.md is missing" };
   if (quick) return { issue, onBranch, phase: "quick", nextSkill: "sdd-pr", detail: "Quick issue ready for pull request text; run /sdd-close after review approval" };
   if (type === "docs" && !files.requirements) return { issue, onBranch, phase: "reverse", nextSkill: "sdd-reverse", detail: "Docs-only reverse issue" };
@@ -1923,17 +1874,19 @@ function issueStatus(root, config, issue) {
     return { issue, onBranch, phase: "proposal", nextSkill: proposalQuick(files.proposal) ? "sdd-quick" : "sdd-req", detail: "Proposal written" };
   }
   if (!files.design) return { issue, onBranch, phase: "requirements", nextSkill: "sdd-design", detail: "requirements.md written" };
-  if (!files.task) return { issue, onBranch, phase: "design", nextSkill: "sdd-task", detail: "design.md written" };
-  const majors = parseTasks(files.task);
-  const open = majors.filter((item) => !item.done && !isManualMajor(item.title));
-  const pendingHuman = majors.filter((item) => !item.done && isManualMajor(item.title));
-  if (open.length) {
-    return { issue, onBranch, phase: "implementation", nextSkill: "sdd-impl", detail: `Open tasks: ${open.map((item) => item.id).join(", ")}` };
+  const paths = verificationPaths(config, issue);
+  const hasLock = Boolean(files.verificationLock) || fs.existsSync(path.join(root, paths.lock));
+  if (files.verification && !hasLock) {
+    return { issue, onBranch, phase: "verification", nextSkill: "sdd-verify", detail: "Run check --stage verify to lock verification.md" };
   }
+  if (!files.verification) {
+    return { issue, onBranch, phase: "implementation", nextSkill: "sdd-impl", detail: "Design complete; add verification.md when a mechanical lock is needed" };
+  }
+  const pendingHuman = parseManualVerificationItems(files.verification).filter((item) => !item.done);
   if (pendingHuman.length) {
-    return { issue, onBranch, phase: "manual", nextSkill: "sdd-impl", detail: `Human verification pending: ${pendingHuman.map((item) => item.id).join(", ")}` };
+    return { issue, onBranch, phase: "manual", nextSkill: "sdd-impl", detail: `Human verification pending: ${pendingHuman.length} item(s)` };
   }
-  return { issue, onBranch, phase: "ready", nextSkill: "sdd-pr", detail: "Ready for pull request text; run /sdd-close after review approval" };
+  return { issue, onBranch, phase: "implementation", nextSkill: "sdd-impl", detail: "Verification locked; run check --stage impl after implementation" };
 }
 
 function listIssues(root, config) {

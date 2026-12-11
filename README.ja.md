@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.6 です。Node.js 18 以降が必要です。
+sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.7 です。Node.js 18 以降が必要です。
 
 issue の登録、プルリクエストの作成、`Closes #1` の記述は別のトラッカー連携スキルの範囲です。このパッケージはトラッカーと通信しません。
 
@@ -77,9 +77,9 @@ node .agents/skills/sdd-scripts/sdd.mjs status
 
 実装の前にテストやコマンドを**固定**し、実装エージェントが検証を弱めて通すのを防げます。
 
-1. **`/sdd-task`** が `docs/issues/<name>/verification.md` を書きます（`# Mechanical verification`、`## Commands`、`## Locked files`）。ロックするパスは**その時点で存在**している必要があります（通常は**失敗する**受け入れテストや回帰テスト）。
-2. `check --stage task` で `verification-lock.json`（内容のハッシュ）を生成します。
-3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドを実行します（`testCommand` があれば従来どおり実行します）。
+1. **`/sdd-verify`** が `docs/issues/<name>/verification.md` を書きます（`# Mechanical verification`、`## Commands`、`## Locked files`、任意で `## Manual verification`）。ロックするパスは**その時点で存在**している必要があります（通常は**失敗する**受け入れテストや回帰テスト）。
+2. `check --stage verify` で `verification-lock.json`（内容のハッシュ）を生成します。
+3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドを実行し、要件 ID がテストやロックファイルに現れることを確認します（`testCommand` があれば従来どおり実行します）。
 
 `verification.md` のない issue は今までと同じ動きです。`/sdd-quick` で回帰テストを足すときも、同じファイルで使えます。
 
@@ -136,7 +136,7 @@ issue の delta（`requirements.md` と、あれば `design.md` / `research.md` 
 
 ## 同梱スキル
 
-`/sdd-init`、`/sdd-req`、`/sdd-design`、`/sdd-task`、`/sdd-impl`、`/sdd-fix`、`/sdd-pr`、`/sdd-close`、`/sdd-lessons`、`/sdd-quick`、`/sdd-reverse`、`/sdd-steering` です。
+`/sdd-init`、`/sdd-req`、`/sdd-design`、`/sdd-verify`、`/sdd-impl`、`/sdd-fix`、`/sdd-pr`、`/sdd-close`、`/sdd-lessons`、`/sdd-quick`、`/sdd-reverse`、`/sdd-steering` です。
 
 ## どの流れを選ぶか
 
@@ -160,8 +160,8 @@ flowchart TD
 ```mermaid
 flowchart LR
   R["/sdd-req"] --> D["/sdd-design"]
-  D --> T["/sdd-task"]
-  T --> I["/sdd-impl"]
+  D --> V["/sdd-verify"]
+  V --> I["/sdd-impl"]
   I --> F{内容のずれ}
   F -->|ある| X["/sdd-fix"]
   X --> I
@@ -175,7 +175,7 @@ flowchart LR
 
 1. **エージェントチャット:** ベースブランチで `/sdd-init`（変更の概要を作成。ブランチはまだ作らない）。
 2. **ターミナル:** `git checkout -b <name>`（init が決めた issue フォルダ名と同じ）。
-3. **エージェントチャット:** `/sdd-req` → `/sdd-design` → `/sdd-task` → `/sdd-impl`。各スキルの指示どおりコミットする。ずれたら `/sdd-fix` してから続ける。
+3. **エージェントチャット:** `/sdd-req` → `/sdd-design` → `/sdd-verify` → `/sdd-impl`。各スキルの指示どおりコミットする。ずれたら `/sdd-fix` してから続ける。
 4. **エージェントチャット:** `/sdd-pr` で `sync-base` のあと PR 用のタイトルと本文（機能ポイント含む）を表示する。**人が** PR を開きレビューする。指摘は issue フォルダが残っているうちに `/sdd-fix` で直す。レビュー中に **`/sdd-fix`** したりベースをマージしたら、**`/sdd-pr`** をやり直し、PR 本文の **機能ポイント**節を更新する。
 5. **エージェントチャット:** 承認後 `/sdd-close` で `sync-base`、ベースのマージ、恒久ドキュメント更新、**`/sdd-pr` と違うときに PR 本文へ貼るための現在の機能ポイント**節の表示、issue フォルダ削除、コミット。**ターミナル:** close コミットを**同じ** PR に push し、人がマージする。close 後の再レビューは不要です — close は delta を恒久ドキュメントに載せ、id を振り直し、issue フォルダを消すだけで、CI の `check` が結果を見ます。**close のあと**の変更は新しい issue です。
 
@@ -249,7 +249,7 @@ flowchart LR
 | `/sdd-close` | マージ競合の解消。**renumber** がベースブランチと capability **code**（要件 ID の接頭辞）の衝突で止まったときは、提案された新しい code の承認、**教訓の記録の確認**、close が出した **機能ポイント**ブロックを `/sdd-pr` と違うときに貼り替え |
 | `/sdd-lessons` | **リード:** 採用・却下・保留・有効・効かなかったの判断、採用フォローアップの表示（`/sdd-init`、sdd-orc 変更、チームルール — steering は直接編集しない） |
 
-Quick は質問しません。`/sdd-task` も質問しません。
+Quick は質問しません。`/sdd-verify` も質問しません。
 
 ## プルリクエスト CI（推奨）
 
