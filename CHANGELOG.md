@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.8
+
+- **Optional `/sdd-design`:** the default feature path is **req → verify → impl** (`design.md` is optional). Use `/sdd-design` between `/sdd-req` and `/sdd-verify` for hard-to-reverse or high-risk work (database schema, auth, external integrations, cross-cutting architecture). When `design.md` is present, traceability and design checks are unchanged.
+- **`status`, `check`, `apply`, `fp`, `close`:** no longer require `design.md` on normal issues; `sdd-verify` and verification lock drive mechanical checks without design.
+- README / README.ja and skills updated for the default three-stage flow and optional design.
+
 ## 1.2.7
 
 - **Remove `/sdd-task` and `task.md`:** the workflow is **req → design → verify → impl**. New **`/sdd-verify`** skill writes `verification.md`, optional `## Manual verification`, and `check --stage verify` locks mechanical verification (replaces `check --stage task`). `update` and `migrate` remove obsolete `sdd-task` installs.

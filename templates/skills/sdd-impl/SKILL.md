@@ -1,17 +1,17 @@
 ---
 name: sdd-impl
-description: Implement the current SDD issue from design and verification. Use when the user runs /sdd-impl.
+description: Implement the current SDD issue from requirements, optional design, and verification. Use when the user runs /sdd-impl.
 ---
 
 # sdd-impl
 
-Docs directory: `__SDD_DOCS_DIR__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `design.md` is missing (quick issues use `/sdd-quick` without design).
+Docs directory: `__SDD_DOCS_DIR__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `requirements.md` is missing on a normal issue (quick issues use `/sdd-quick` without requirements).
 
 Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue documents plus the current specs and the issue delta together. Do not edit `__SDD_KNOWLEDGE_DIR__/specs/`, `decision/`, or `steering/`. When `verification-lock.json` exists, treat `verification.md`, `verification-lock.json`, and every path in its `## Locked files` section as **read-only**. Do not weaken, skip, delete, or rewrite those tests or checks to pass. If they are wrong, stop and report that verification must be revised through `/sdd-verify` with human approval.
 
 ## Execution
 
-1. Implement components and tests from `design.md` Requirements Traceability and Testing Strategy. Work in dependency order when components depend on each other.
+1. Implement from `requirements.md` and locked verification. When `design.md` exists, follow Requirements Traceability and Testing Strategy there. Work in dependency order when components depend on each other.
 2. Run Local tests as you go. On a test failure, fix and rerun. Stop on the third failure on the same test area.
 3. Stop and report when the design cannot be implemented as written.
 4. Leave `## Manual verification` items unchecked for the person who performs them. When you also try the steps yourself, report which ones you tried and what you saw, separately from the steps left for the person.

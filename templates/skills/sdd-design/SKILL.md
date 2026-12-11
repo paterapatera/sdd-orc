@@ -1,11 +1,13 @@
 ---
 name: sdd-design
-description: Research options and write the design delta for the current SDD issue. Use when the user runs /sdd-design.
+description: Optional research and design delta for hard-to-reverse or high-risk changes (DB schema, auth, integrations, architecture). Use when the user runs /sdd-design between /sdd-req and /sdd-verify.
 ---
 
 # sdd-design
 
 Docs directory: `__SDD_DOCS_DIR__`. Write bodies in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when it is missing.
+
+This skill is **optional** on the default path (`/sdd-req` → `/sdd-verify` → `/sdd-impl`). Run it when the change is hard to reverse or high risk (database schema, authentication or authorization, external integrations, or cross-cutting architecture). Skip it for straightforward features that only need requirements and verification.
 
 Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first; it prints `ok: setup` when it passes. List the issue directory to see which files exist. Stop when `requirements.md` has an open `- [ ] Q` item, and tell the user to finish `/sdd-req`.
 
