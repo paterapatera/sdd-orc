@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - **CI base ref:** `resolveBaseRev` falls back to `origin/<baseBranch>`; unresolved base emits `BASE_REF_UNRESOLVED` during `staticRules` and verification-lock rewrite checks instead of silently skipping. README CI examples use `fetch-depth: 0`.
 - **`Enforced-by:`:** `npm run` / `bun run` script names are validated against `package.json` when present; tests and README/skills docs added.
@@ -10,9 +10,6 @@
 - **Git flow docs:** merge-base conflict steps, post-merge branch deletion, and human-only relock during review/close (skills and README EN/JA).
 - **Skills:** streamline `/sdd-verify` and `/sdd-impl`; `/sdd-task` remains removed (verify replaced task). Fix stale mandatory `/sdd-design` wording in `/sdd-quick` and `/sdd-fix` (optional since 1.2.8).
 - **CLI:** `check`, `status`, and `next` accept `--base <ref>` for issue auto-detection and feature-branch handling; `next` forwards `--base` into the suggested checker command. (`sync-base`, `fp`, `renumber` unchanged.)
-
-## 1.4.0
-
 - **`staticRules` (opt-in):** `check --stage impl` scans added lines since the base branch for forbidden substrings or regexes (`STATIC_FORBIDDEN`) with optional `allow` exceptions.
 - **Traceability:** requirement ids must appear on test definition lines when locked test files exist; comment-only references and assertion-less shells emit `TRACEABILITY_COMMENT_ONLY` / `TRACEABILITY_EMPTY_TEST` (notes by default, errors with `traceabilityStrictErrors`). Optional scenario ids `REQ-*#S*` use the same path (`TRACEABILITY_SCENARIO`).
 - **Verification lock:** `check --stage impl --base <ref>` warns on `VERIF_LOCK_REWRITTEN` when the lock or locked paths change after lock in the same branch; `check --stage verify --record-red` stores `redEvidence` in `verification-lock.json`.
