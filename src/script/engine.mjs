@@ -7,7 +7,7 @@ import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERS
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
-import { isVerifyStage, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
+import { isVerifyStage, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
 const SPEC_FILES = ["spec.md", "interfaces.md", "data.md", "quality.md"];
 const AUTO_TEST_LEVELS = TEST_LEVELS.filter((level) => level !== "Manual");
@@ -1369,10 +1369,14 @@ function staticIssueDiags(root, config, issue, stage) {
   if (files.design) validateDesignMechanical(files, config, issue, diags);
   if (files.design && !quick && stage === "impl") {
     validateAutomatedTraceability(root, config, issue, files, diags);
+  } else if (files.requirements && !files.design && !quick && stage === "impl") {
+    validateRequirementsOnlyAutomatedTraceability(root, config, issue, files, delta, diags);
   }
   if (files.research) validateResearch(files.research, delta, diags, config, issue);
-  if (files.verification) validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags);
-  if (isVerifyStage(stage) && files.verification) lockVerification(root, config, issue, files.verification, diags);
+  if (files.verification) {
+    if (isVerifyStage(stage)) lockVerification(root, config, issue, files.verification, diags);
+    else validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags);
+  }
   if (stage === "impl" || stage === "close") validateVerificationForImpl(root, config, issue, files, diags);
   if (stage === "close") validateClose(root, config, issue, files, docsOnly, quick, diags);
   if (stage === "impl") validateImpl(root, config, issue, files, diags);
@@ -1579,6 +1583,28 @@ function validateAutomatedTraceability(root, config, issue, files, diags) {
     const pattern = new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
     if (!pattern.test(blob)) {
       diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "TRACEABILITY_TEST", `${id} has no reference in automated tests, locked files, or verification.md`));
+    }
+  }
+}
+
+function newRequirementIdsFromDelta(delta) {
+  const ids = [];
+  for (const file of delta.files) {
+    for (const item of file.added) {
+      const id = item.title.split(":")[0].trim();
+      if (/^REQ-/.test(id)) ids.push(id);
+    }
+  }
+  return [...new Set(ids)];
+}
+
+function validateRequirementsOnlyAutomatedTraceability(root, config, issue, files, delta, diags) {
+  const blob = traceabilityTestBlob(root, config, files);
+  const reqPath = `${config.docsDir}/issues/${issue}/requirements.md`;
+  for (const id of newRequirementIdsFromDelta(delta)) {
+    const pattern = new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+    if (!pattern.test(blob)) {
+      diags.push(diag(reqPath, 1, "TRACEABILITY_TEST", `${id} has no reference in automated tests, locked files, or verification.md`));
     }
   }
 }
@@ -1823,8 +1849,13 @@ function validateImpl(root, config, issue, files, diags) {
     if (!item.done) diags.push(diag(manualPath, item.line, "IMPL_HUMAN_PENDING", `Manual verification awaits: ${item.text}`, { note: true }));
   }
   const quick = !files.requirements && !files.design && Boolean(files.proposal);
-  if (quick || !files.design) return;
-  validateAutomatedTraceability(root, config, issue, files, diags);
+  if (quick) return;
+  const deltas = [];
+  if (files.requirements) deltas.push(parseDeltaMarkdown(files.requirements, "requirements"));
+  if (files.design) deltas.push(parseDeltaMarkdown(files.design, "design"));
+  const delta = mergeDeltas(deltas);
+  if (files.design) validateAutomatedTraceability(root, config, issue, files, diags);
+  else if (files.requirements) validateRequirementsOnlyAutomatedTraceability(root, config, issue, files, delta, diags);
 }
 
 function runTestCommand(root, config, diags) {
@@ -2076,11 +2107,16 @@ function runApply(root, config, opts) {
   const diags = [...issueResult.diags, ...simulated.diags];
   if (diags.length) return { code: exitCode(diags), stdout: output(diags, opts.format), stderr: "" };
   const code = loadCodeFiles(root, config);
+  const rewritten = [];
   for (const [rel, text] of code) {
     const next = replaceTokens(text, simulated.idMap);
-    if (next !== text) fs.writeFileSync(path.join(root, rel), next);
+    if (next !== text) {
+      fs.writeFileSync(path.join(root, rel), next);
+      rewritten.push(rel);
+    }
   }
   writeTree(root, before, simulated.tree);
+  if (rewritten.length) refreshVerificationLockHashesAfterRewrite(root, config, issue, rewritten);
   return { code: 0, stdout: "", stderr: "" };
 }
 

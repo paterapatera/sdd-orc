@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- **`apply` + verification lock:** when `apply` rewrites provisional requirement IDs inside locked files, `verification-lock.json` content hashes for those files are refreshed so `check --stage close` no longer fails with `VERIF_LOCK_TAMPERED` for expected ID renumbering.
+- **Missing tools:** `VERIF_COMMAND_FAIL` adds guidance when a command fails because a binary or package is missing; `check --stage verify` may note when a command’s leading executable is not on `PATH` or in `node_modules/.bin`.
+- **CI bypass guards:** `verification.md` commands that use `|| exit 0`, `|| true`, or common CI/staging env gates emit `VERIF_COMMAND_CI_GUARD`. Empty mechanical verification no longer reports duplicate `VERIF_EMPTY` on verify stage.
+- **Traceability without design:** on normal issues with `requirements.md` but no `design.md`, `check --stage impl` requires each newly added `REQ-*` id to appear in automated tests, locked files, or `verification.md`.
+- **Manual verification lock:** `## Manual verification` item text (not checkbox state) is included in the verification definition digest so deleting or rewriting manual steps after lock triggers `VERIF_LOCK_DEFINITION`; checking items off still passes.
+
 ## 1.2.9
 
 - README / README.ja: remove stale 「タスク」 wording; align EN/JA on verification lock, `TRACEABILITY_TEST` when `design.md` is present, and manual verification in `verification.md`.

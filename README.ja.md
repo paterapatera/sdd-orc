@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.9 です。Node.js 18 以降が必要です。
+sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.3.0 です。Node.js 18 以降が必要です。
 
 issue の登録、プルリクエストの作成、`Closes #1` の記述は別のトラッカー連携スキルの範囲です。このパッケージはトラッカーと通信しません。
 
@@ -79,7 +79,7 @@ node .agents/skills/sdd-scripts/sdd.mjs status
 
 1. **`/sdd-verify`** が `docs/issues/<name>/verification.md` を書きます（`# Mechanical verification`、`## Commands`、`## Locked files`、任意で `## Manual verification`）。ロックするパスは**その時点で存在**している必要があります（通常は**失敗する**受け入れテストや回帰テスト）。
 2. `check --stage verify` で `verification-lock.json`（内容のハッシュ）を生成します。
-3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドを実行し、`design.md` があるときは要件 ID が自動テスト・ロックファイル・`verification.md` のいずれかに現れることを確認します（`testCommand` があれば従来どおり実行します）。
+3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドを実行し、要件 ID が自動テスト・ロックファイル・`verification.md` のいずれかに現れることを確認します（`design.md` があるときはトレーサビリティ表から、ないときは `requirements.md` の新規要件から）。`testCommand` があれば従来どおり実行します。
 
 `verification.md` がない issue ではロックの検査はスキップされます。`/sdd-quick` で回帰テストを足すときも、同じファイルで使えます。
 

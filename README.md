@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.2.9. Node.js 18 or later.
+**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.3.0. Node.js 18 or later.
 
 Registering tracker issues, opening pull requests, and writing `Closes #1` belong to a separate tracker skill. This package does not talk to a tracker.
 
@@ -79,7 +79,7 @@ Before implementation, you can **lock** mechanical checks so the implementation 
 
 1. **`/sdd-verify`** writes `docs/issues/<name>/verification.md` (`# Mechanical verification`, `## Commands`, `## Locked files`, optional `## Manual verification`). Each locked path must already exist (typically **failing** acceptance or regression tests).
 2. Run `check --stage verify` — it writes `verification-lock.json` (content hashes).
-3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands, and when `design.md` is present checks requirement ids in automated tests, locked files, or `verification.md`, and still runs `testCommand` when set.
+3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands, checks requirement ids in automated tests, locked files, or `verification.md` (from `design.md` traceability when design exists, otherwise from new requirements in `requirements.md`), and still runs `testCommand` when set.
 
 Lock checks are skipped for issues without `verification.md`. Quick fixes can use the same files when `/sdd-quick` adds a regression test.
 
