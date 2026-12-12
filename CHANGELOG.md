@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`check --stage relock`:** after merge or rebase, a person can refresh `verification-lock.json` with `check --stage relock --issue <feature> --reason "<why>"`. The command validates `verification.md`, updates content hashes, appends a `relocks` history entry, and does not relax `check --stage impl` tamper detection until relock succeeds. Older locks without `relocks` remain valid.
+
 ## 1.4.0
 
 - **`staticRules` (opt-in):** `check --stage impl` scans added lines since the base branch for forbidden substrings or regexes (`STATIC_FORBIDDEN`) with optional `allow` exceptions.

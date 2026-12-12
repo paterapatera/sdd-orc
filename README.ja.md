@@ -95,6 +95,8 @@ node .agents/skills/sdd-scripts/sdd.mjs next
 
 `verification.md` がない issue ではロックの検査はスキップされます。`/sdd-quick` で回帰テストを足すときも、同じファイルで使えます。
 
+**マージや rebase のあと:** `main` を取り込むと、ロックしたファイルの内容だけが変わることがあります（コンフリクト解消を含む）。そのままでは `check --stage impl` が改ざんとして止まります。実装エージェントではなく**人**が、理由を書いて `check --stage relock --issue <name> --reason "<理由>"` を実行してください。`verification.md` とロックパスを確認し、`verification-lock.json` のハッシュを更新し、理由を `relocks` 履歴に追記します。もともと `relocks` のない古いロックファイルもそのまま読めます。
+
 ## ベースブランチの同期（`sync-base`）
 
 close は設定したベースブランチ（既定 `main`）をマージし、`renumber`・`apply`・`fp` はそのブランチの**ローカル ref** を読みます。他の人が PR をマージしても、fetch するまでは `origin/main` だけが進み、ローカル `main` が古いと renumber で id が衝突したり、マージで取りこぼしたり、`git show main:…` の FP 参照がずれることがあります。

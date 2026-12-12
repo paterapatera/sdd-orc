@@ -303,6 +303,96 @@ export function isVerifyStage(stage) {
   return stage === "verify" || stage === "verification";
 }
 
+export function isRelockStage(stage) {
+  return stage === "relock";
+}
+
+function lockDefinitionMatches(lock, parsed, verificationText) {
+  const digest = verificationDefinitionDigest(parsed, verificationText);
+  return digest === lock.definitionSha256 || legacyVerificationDefinitionDigest(parsed) === lock.definitionSha256;
+}
+
+function collectChangedLockedFiles(root, oldLock, parsed) {
+  const oldFiles = oldLock.files && typeof oldLock.files === "object" ? oldLock.files : {};
+  const changed = new Set();
+  for (const rel of parsed.files) {
+    const abs = path.join(root, rel);
+    if (!fs.existsSync(abs)) continue;
+    const current = fileContentHash(root, rel);
+    if (oldFiles[rel] !== current) changed.add(rel);
+    else if (!Object.hasOwn(oldFiles, rel)) changed.add(rel);
+  }
+  return [...changed].sort();
+}
+
+function lockDefinitionChanged(lock, parsed, verificationText) {
+  if (!lockDefinitionMatches(lock, parsed, verificationText)) return true;
+  if (JSON.stringify(lock.commands) !== JSON.stringify(parsed.commands)) return true;
+  const lockFiles = lock.files && typeof lock.files === "object" ? lock.files : {};
+  const parsedSet = new Set(parsed.files);
+  for (const rel of Object.keys(lockFiles)) {
+    if (!parsedSet.has(rel)) return true;
+  }
+  for (const rel of parsed.files) {
+    if (!Object.hasOwn(lockFiles, rel)) return true;
+  }
+  return false;
+}
+
+export function relockVerification(root, config, issue, verificationText, reason, diags) {
+  const paths = verificationPaths(config, issue);
+  const lockAbs = path.join(root, paths.lock);
+  const oldLock = readVerificationLock(lockAbs);
+  if (!oldLock || oldLock.invalid) {
+    if (!fs.existsSync(lockAbs)) {
+      diags.push(diag(paths.lock, 1, "VERIF_LOCK_MISSING", "Run check --stage verify after verification.md is final to create verification-lock.json before relock"));
+    } else {
+      validateVerificationLockFile(oldLock, paths.lock, diags);
+    }
+    return false;
+  }
+  if (!validateVerificationLockFile(oldLock, paths.lock, diags)) return false;
+
+  const trimmedReason = typeof reason === "string" ? reason.trim() : "";
+  if (!trimmedReason) {
+    diags.push(diag("sdd.mjs", 1, "VERIF_RELOCK_REASON", "check --stage relock requires --reason with a non-empty explanation"));
+    return false;
+  }
+
+  const parsed = validateVerificationMarkdown(verificationText, paths.md, diags, { root });
+  if (!parsed) return false;
+  if (!validateVerificationFilesExist(root, parsed, paths.md, diags)) return false;
+  noteMissingVerificationExecutables(root, parsed.commands, paths.md, diags);
+  if (hasBlockingVerificationError(diags)) return false;
+
+  const changedFiles = collectChangedLockedFiles(root, oldLock, parsed);
+  const definitionChanged = lockDefinitionChanged(oldLock, parsed, verificationText);
+
+  const newLock = buildVerificationLock(root, parsed, verificationText);
+  if (oldLock.lockedAtCommit) newLock.lockedAtCommit = oldLock.lockedAtCommit;
+  if (oldLock.redEvidence) newLock.redEvidence = oldLock.redEvidence;
+  const relocks = Array.isArray(oldLock.relocks) ? [...oldLock.relocks] : [];
+  relocks.push({
+    at: new Date().toISOString(),
+    reason: trimmedReason,
+    changedFiles,
+    definitionChanged,
+  });
+  newLock.relocks = relocks;
+  writeVerificationLock(lockAbs, newLock);
+
+  if (changedFiles.length) {
+    diags.push(diag(paths.lock, 1, "VERIF_RELOCK_FILES", `Updated hashes for changed locked files: ${changedFiles.join(", ")}`, { note: true }));
+  } else {
+    diags.push(diag(paths.lock, 1, "VERIF_RELOCK_FILES", "No locked file content changes; refreshed verification-lock.json", { note: true }));
+  }
+  if (definitionChanged) {
+    diags.push(diag(paths.md, 1, "VERIF_RELOCK_DEFINITION", "verification.md definition differs from the previous lock; lock was updated to match verification.md", { note: true }));
+  }
+  diags.push(diag(paths.lock, 1, "VERIF_RELOCKED", "Wrote verification-lock.json after explicit relock", { note: true }));
+  return true;
+}
+
 function currentHeadCommit(root) {
   const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : "";

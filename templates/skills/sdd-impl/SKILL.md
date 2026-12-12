@@ -21,6 +21,8 @@ Refer to requirement ids only in test names and comments. Commit the implementat
 
 Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks requirement ids on **test definition lines** (`it(`, `test(`, `def test_`, and similar — not comment-only references) in locked automated test files when listed, and reports unchecked Manual verification items separately (notes, not failures). Do not check Manual verification automatically.
 
+After you merge or rebase `__SDD_BASE_BRANCH__` (or resolve conflicts) on the feature branch, locked files may change without you editing `verification.md`. Do **not** run `check --stage relock` yourself. Stop, tell the person what changed, and ask them to run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage relock --issue <feature> --reason "<short reason>"` when they accept the new hashes.
+
 When that check passes, ask whether to continue with **`/sdd-pr`** to print the pull request title and body. Do not run **`/sdd-pr`** unless the user agrees.
 
 If steering does not match the code and the difference is outside this issue, finish the implementation and recommend `/sdd-steering`.
