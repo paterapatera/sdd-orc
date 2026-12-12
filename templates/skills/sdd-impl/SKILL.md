@@ -7,17 +7,15 @@ description: Implement the current SDD issue from requirements, optional design,
 
 Docs directory: `__SDD_DOCS_DIR__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `requirements.md` is missing on a normal issue (quick issues use `/sdd-quick` without requirements).
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue documents plus the current specs and the issue delta together. Do not edit `__SDD_KNOWLEDGE_DIR__/specs/`, `decision/`, or `steering/`. When `verification-lock.json` exists, treat `verification.md`, `verification-lock.json`, and every path in its `## Locked files` section as **read-only**. Do not weaken, skip, delete, or rewrite those tests or checks to pass. If they are wrong, stop and report that verification must be revised through `/sdd-verify` with human approval.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue documents plus the current specs and the issue delta together. Do not edit `__SDD_KNOWLEDGE_DIR__/specs/`, `decision/`, or `steering/`. When `verification-lock.json` exists, treat `verification.md`, `verification-lock.json`, and every path under `## Locked files` as **read-only** — do not weaken tests or checks to pass. Revise verification only through `/sdd-verify` with human approval.
 
 ## Execution
 
-1. Implement from `requirements.md` and locked verification. When `design.md` exists, follow Requirements Traceability and Testing Strategy there. Work in dependency order when components depend on each other.
-2. Run Local tests as you go. On a test failure, fix and rerun. Stop on the third failure on the same test area.
-3. Stop and report when the design cannot be implemented as written.
-4. Leave `## Manual verification` items unchecked for the person who performs them. When you also try the steps yourself, report which ones you tried and what you saw, separately from the steps left for the person.
-5. Write CI and Staging tests, and do not run them. Put them where the project's CI or a named command runs them, outside the Local run, and report that command. When the project has no such place, say so in the report.
+1. Implement from `requirements.md` and locked verification; when `design.md` exists, follow Requirements Traceability and Testing Strategy there.
+2. Run Local tests as you go; on failure fix and rerun. Stop on the third failure on the same test area. Stop and report when the design cannot be implemented as written.
+3. Leave `## Manual verification` unchecked for the person who performs them (report separately any steps you tried yourself). Add CI and Staging tests without running them; name the command or CI job that will run them, or say the project has no such place.
 
-Refer to requirement ids only in test names and comments. Commit the implementation with the proposal Impact type. When the feature name starts with a tracker key, use that key as the commit scope and write the description in `__SDD_LANG__`. Stage the issue directory and the files this implementation changed. Do not use `git add -A` or `git add .`.
+Refer to requirement ids only in test names and comments. Commit with the proposal Impact type (tracker key as scope when the feature name has one; description in `__SDD_LANG__`). Stage the issue directory and changed files only — not `git add -A` or `git add .`.
 
 Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks requirement ids on **test definition lines** (`it(`, `test(`, `def test_`, and similar — not comment-only references) in locked automated test files when listed, and reports unchecked Manual verification items separately (notes, not failures). Do not check Manual verification automatically.
 

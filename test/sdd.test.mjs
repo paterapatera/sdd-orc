@@ -973,6 +973,30 @@ test("update succeeds when sdd.config.json omits skillsDir", () => {
   assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-init/SKILL.md")), true);
 });
 
+test("status --base treats the given ref as the base branch", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  writeInvoiceIssue(dir);
+  commitAll(dir, "docs: proposal");
+  git(["checkout", "-b", "develop"], dir);
+  const asFeature = sdd(dir, ["status"]);
+  assert.match(asFeature.stdout, /develop:/);
+  const asBase = sdd(dir, ["status", "--base", "develop"]);
+  assert.match(asBase.stdout, /invoice-reissue:/);
+  assert.doesNotMatch(asBase.stdout, /^develop:/m);
+});
+
+test("check --base develop skips issue auto-detect on develop branch", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "develop"], dir);
+  const plain = sdd(dir, ["check"]);
+  assert.equal(plain.status, 2);
+  assert.match(plain.stdout, /ISSUE_NOT_FOUND/);
+  const knowledge = sdd(dir, ["check", "--scope", "knowledge", "--base", "develop"]);
+  assert.equal(knowledge.status, 0, knowledge.stdout);
+});
+
 test("status lists phase and next skill", () => {
   const dir = tempRepo();
   prepare(dir);
