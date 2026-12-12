@@ -13,10 +13,17 @@ export function validateVerificationLockRewrite(root, config, issue, files, opts
   const lockAbs = path.join(root, paths.lock);
   const lock = readVerificationLock(lockAbs);
   if (!lock || lock.invalid) return;
-  const baseRef = opts.base || config.baseBranch || "";
-  if (!baseRef) return;
+  const baseRef = opts.base || config.baseBranch || "main";
   const baseRev = resolveBaseRev(root, baseRef, gitFn);
-  if (!baseRev) return;
+  if (!baseRev) {
+    diags.push(diag(
+      paths.lock,
+      1,
+      "BASE_REF_UNRESOLVED",
+      `Cannot resolve base ref "${baseRef}" for verification-lock rewrite checks; use fetch-depth: 0 in CI and ensure origin/${baseRef} or ${baseRef} exists`,
+    ));
+    return;
+  }
 
   const headResult = gitFn(root, ["rev-parse", "HEAD"]);
   const headRev = headResult.status === 0 ? headResult.stdout.trim() : "HEAD";

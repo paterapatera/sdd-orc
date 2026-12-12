@@ -1,7 +1,12 @@
 export function resolveBaseRev(root, baseRef, gitFn) {
-  const verified = gitFn(root, ["rev-parse", "--verify", baseRef]);
-  if (verified.status !== 0) return "";
-  return verified.stdout.trim();
+  if (!baseRef) return "";
+  const candidates = [baseRef];
+  if (!baseRef.includes("/")) candidates.push(`origin/${baseRef}`);
+  for (const ref of candidates) {
+    const verified = gitFn(root, ["rev-parse", "--verify", ref]);
+    if (verified.status === 0) return verified.stdout.trim();
+  }
+  return "";
 }
 
 export function mergeBase(root, baseRev, headRev, gitFn) {
@@ -11,17 +16,22 @@ export function mergeBase(root, baseRev, headRev, gitFn) {
 }
 
 /**
- * @returns {{ rel: string, line: number, text: string }[]}
+ * @returns {{ ok: boolean, lines: { rel: string, line: number, text: string }[] }}
  */
 export function addedLinesSince(root, baseRef, gitFn, pathFilter = null) {
   const baseRev = resolveBaseRev(root, baseRef, gitFn);
-  if (!baseRev) return [];
+  if (!baseRev) return { ok: false, lines: [] };
   const head = gitFn(root, ["rev-parse", "HEAD"]);
   const headRev = head.status === 0 ? head.stdout.trim() : "HEAD";
-  const merge = mergeBase(root, baseRev, headRev, gitFn) || baseRev;
-  const diff = gitFn(root, ["diff", "-U0", `${merge}..${headRev}`, "--"]);
-  if (diff.status !== 0) return [];
-  return parseUnifiedDiffAdded(diff.stdout || "", pathFilter);
+  let mergeRev = mergeBase(root, baseRev, headRev, gitFn);
+  if (!mergeRev) {
+    const ancestor = gitFn(root, ["merge-base", "--is-ancestor", baseRev, headRev]);
+    if (ancestor.status !== 0) return { ok: false, lines: [] };
+    mergeRev = baseRev;
+  }
+  const diff = gitFn(root, ["diff", "-U0", `${mergeRev}..${headRev}`, "--"]);
+  if (diff.status !== 0) return { ok: false, lines: [] };
+  return { ok: true, lines: parseUnifiedDiffAdded(diff.stdout || "", pathFilter) };
 }
 
 export function parseUnifiedDiffAdded(diffText, pathFilter = null) {

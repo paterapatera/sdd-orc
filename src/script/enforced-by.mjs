@@ -20,7 +20,35 @@ function commandLeadingToken(command) {
   return trimmed.split(/\s+/)[0];
 }
 
+function packageScripts(root) {
+  const pkgPath = path.join(root, "package.json");
+  if (!fs.existsSync(pkgPath)) return null;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    if (!pkg.scripts || typeof pkg.scripts !== "object") return {};
+    return pkg.scripts;
+  } catch {
+    return null;
+  }
+}
+
+function npmScriptNameFromCommand(command) {
+  const trimmed = command.trim();
+  const npmRun = /^npm\s+run\s+(\S+)/.exec(trimmed);
+  if (npmRun) return npmRun[1];
+  if (/^npm\s+test(?:\s|$)/.test(trimmed)) return "test";
+  const bunRun = /^bun\s+run\s+(\S+)/.exec(trimmed);
+  if (bunRun) return bunRun[1];
+  return null;
+}
+
 function commandLooksResolvable(root, command) {
+  const scriptName = npmScriptNameFromCommand(command);
+  if (scriptName !== null) {
+    const scripts = packageScripts(root);
+    if (scripts === null) return true;
+    return Object.prototype.hasOwnProperty.call(scripts, scriptName);
+  }
   const leading = commandLeadingToken(command);
   if (!leading) return false;
   if (["node", "npm", "npx", "bun", "python", "python3", "make"].includes(leading)) return true;
@@ -42,6 +70,11 @@ export function validateEnforcedByTarget(root, rel, line, target, diags) {
   }
   if (/\s/.test(value)) {
     if (commandLooksResolvable(root, value)) return;
+    const scriptName = npmScriptNameFromCommand(value);
+    if (scriptName !== null) {
+      diags.push(diag(rel, line, "KNOWLEDGE_ENFORCED", `Enforced-by npm script is missing from package.json: ${scriptName}`));
+      return;
+    }
     diags.push(diag(rel, line, "KNOWLEDGE_ENFORCED", `Enforced-by command target is not available: ${value}`));
     return;
   }

@@ -70,7 +70,7 @@ When a **`steering`** lesson **recurs** (for example group **D** — ineffective
 | Target | Meaning | On adopt (A/B) |
 | --- | --- | --- |
 | `steering` | Belongs in `__SDD_KNOWLEDGE_DIR__/steering/` (AI-read product and engineering context). | One **`/sdd-init ...`** chat line with the usual Impact shape; Steering lists the files to change. |
-| `config-or-code` | Enforced in repo config or application code (not steering prose alone). | One **`/sdd-init ...`** chat line; Impact **Code** describes what to change. |
+| `config-or-code` | Enforced in repo config or application code (not steering prose alone). | One **`/sdd-init ...`** chat line; Impact **Code** describes what to change. Add `- Enforced-by: <repo-relative path or command>` on the lesson when Status is `trial` or `effective` (`check --scope knowledge` validates it). |
 | `sdd-orc-skill` | Enforced by changing this project's sdd-orc skills or the bundled checker. | Short proposal to open an sdd-orc change (which skill or checker rule). No steering edit here. |
 | `team-process` | A **human team** rule or operating procedure **outside** steering, config, code, and sdd-orc (for example: record spec-related decisions in the backlog before requirements work; reviewer checklists; who must approve what). Not something agents enforce by editing docs in this repo. | A short **team rule proposal** (see below). **Do not** print **`/sdd-init`** and **do not** edit steering. |
 

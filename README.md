@@ -79,10 +79,22 @@ Add `--issue <name>` or `--all` when you want a specific issue or every open iss
 
 If `/sdd-impl` should run your test suite automatically, set optional `testCommand` in `sdd.config.json`.
 
-Optional opt-in checks in `sdd.config.json`:
+Optional checks and paths in `sdd.config.json`:
 
-- `staticRules` — on `check --stage impl`, scan **added lines** since the base branch for forbidden patterns (for example `.only(`, `@ts-ignore`, `|| true`) and emit `STATIC_FORBIDDEN` with file and line. Use `allow` entries with a reason to exempt a pattern in a file.
-- `traceabilityStrictErrors` — when `true`, comment-only requirement references and empty test shells become errors instead of notes (`TRACEABILITY_COMMENT_ONLY`, `TRACEABILITY_EMPTY_TEST`).
+| Key | Default | Purpose |
+|---|---|---|
+| `docsDir` | `docs` | Root for specs, issues, and knowledge |
+| `skillsDir` | `[".agents"]` | Agent skill install directories (first entry holds the checker script) |
+| `baseBranch` | `main` | Default git base for diffs, `fp`, `sync-base`, and lock rewrite checks |
+| `testCommand` | (unset) | Shell command `check --stage impl` runs after locked verification |
+| `requireVerification` | `true` | When `false`, skips verification-lock requirements on implementation |
+| `commandTimeoutMs` | `300000` | Timeout for `testCommand` and locked verification shell commands |
+| `traceabilityPattern` | built-in | Extra regex strings for test definition lines in traceability checks |
+| `traceabilityAssertionPattern` | built-in | Extra substrings that count as assertions in empty-test detection |
+| `staticRules` | (unset) | On `check --stage impl`, scan **added lines** since the base for forbidden patterns (`STATIC_FORBIDDEN`). Optional per-rule `hint` text is appended to the diagnostic. Invalid regexes and `allow` rows without a non-empty `reason` emit `STATIC_CONFIG`. The config file itself is never scanned. |
+| `traceabilityStrictErrors` | `false` | When `true`, comment-only requirement references and empty test shells are errors (`TRACEABILITY_COMMENT_ONLY`, `TRACEABILITY_EMPTY_TEST`) |
+
+On ADRs and lesson pages, optional `- Enforced-by: <path-or-command>` ties a policy to automation. `check --scope knowledge` validates paths (repository-relative, must exist) and commands (`npm run <script>` must exist in `package.json` `scripts` when `package.json` is present). Emits `KNOWLEDGE_ENFORCED` when a target is missing.
 
 ### Mechanical verification lock
 
@@ -286,6 +298,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
