@@ -9,7 +9,7 @@
 - **`check --stage relock`:** after merge or rebase, a person can refresh `verification-lock.json` with `check --stage relock --issue <feature> --reason "<why>"`. The command validates `verification.md`, updates content hashes, appends a `relocks` history entry, and does not relax `check --stage impl` tamper detection until relock succeeds. Older locks without `relocks` remain valid.
 - **Git flow docs:** merge-base conflict steps, post-merge branch deletion, and human-only relock during review/close (skills and README EN/JA).
 - **Skills:** streamline `/sdd-verify` and `/sdd-impl`; `/sdd-task` remains removed (verify replaced task). Fix stale mandatory `/sdd-design` wording in `/sdd-quick` and `/sdd-fix` (optional since 1.2.8).
-- **CLI:** `check` and `status` accept `--base <ref>` for issue auto-detection and feature-branch handling (`sync-base`, `fp`, `renumber` unchanged).
+- **CLI:** `check`, `status`, and `next` accept `--base <ref>` for issue auto-detection and feature-branch handling; `next` forwards `--base` into the suggested checker command. (`sync-base`, `fp`, `renumber` unchanged.)
 
 ## 1.4.0
 

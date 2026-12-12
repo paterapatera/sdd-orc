@@ -2164,14 +2164,15 @@ function scriptRel(config) {
   return path.posix.join((config?.skillsDir || [".agents"])[0], "skills/sdd-scripts/sdd.mjs");
 }
 
-function nextStageCommand(nextSkill, issue) {
-  if (nextSkill === "sdd-verify") return `check --stage verify --issue ${issue}`;
-  if (nextSkill === "sdd-impl") return `check --stage impl --issue ${issue}`;
-  if (nextSkill === "sdd-close") return `check --stage close --issue ${issue}`;
+function nextStageCommand(nextSkill, issue, baseRef) {
+  const baseSuffix = baseRef ? ` --base ${baseRef}` : "";
+  if (nextSkill === "sdd-verify") return `check --stage verify --issue ${issue}${baseSuffix}`;
+  if (nextSkill === "sdd-impl") return `check --stage impl --issue ${issue}${baseSuffix}`;
+  if (nextSkill === "sdd-close") return `check --stage close --issue ${issue}${baseSuffix}`;
   if (nextSkill === "sdd-req" || nextSkill === "sdd-quick" || nextSkill === "sdd-reverse" || nextSkill === "sdd-init") {
-    return `check --issue ${issue}`;
+    return `check --issue ${issue}${baseSuffix}`;
   }
-  return `status --issue ${issue}`;
+  return `status --issue ${issue}${baseSuffix}`;
 }
 
 function runNext(root, config, opts) {
@@ -2179,7 +2180,15 @@ function runNext(root, config, opts) {
   if (setup.some((item) => item.rule !== "SETUP_STEERING_MISSING")) {
     return { code: exitCode(setup), stdout: output(setup, opts.format), stderr: "" };
   }
-  const issue = resolveIssue(root, config, opts.issue);
+  let issue = resolveIssue(root, config, opts.issue, opts.base);
+  if (!issue && opts.base) {
+    const base = effectiveBaseBranch(config, opts.base);
+    const branch = branchName(root);
+    if (branch === base) {
+      const issues = listIssues(root, config);
+      if (issues.length === 1) issue = issues[0];
+    }
+  }
   if (!issue) {
     return { code: 2, stdout: "", stderr: "sdd.mjs next:1: USAGE Pass --issue <name> or run on a feature branch\n" };
   }
@@ -2187,7 +2196,7 @@ function runNext(root, config, opts) {
   if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
   const status = issueStatus(root, config, issue);
   const runtime = config.runtime === "bun" ? "bun" : "node";
-  const command = nextStageCommand(status.nextSkill, issue);
+  const command = nextStageCommand(status.nextSkill, issue, opts.base);
   const text = `${status.phase} → /${status.nextSkill}: ${status.detail}; run ${runtime} ${scriptRel(config)} ${command}`;
   if (opts.format === "json") {
     return { code: 0, stdout: `${JSON.stringify({ ...status, command: `${runtime} ${scriptRel(config)} ${command}` }, null, 2)}\n`, stderr: "" };
