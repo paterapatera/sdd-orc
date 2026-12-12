@@ -2100,6 +2100,19 @@ function runApply(root, config, opts) {
   if (!issue || !fs.existsSync(issueDir(root, config, issue))) {
     return { code: 2, stdout: output([diag("issues", 1, "ISSUE_NOT_FOUND", "Pass --issue or run apply on the issue branch")], opts.format), stderr: "" };
   }
+  const files = readIssue(root, config, issue);
+  const paths = verificationPaths(config, issue);
+  const hasVerificationArtifact = Boolean(files.verification)
+    || Boolean(files.verificationLock)
+    || fs.existsSync(path.join(root, paths.lock));
+  if (hasVerificationArtifact) {
+    const lockDiags = [];
+    validateVerificationForImpl(root, config, issue, files, lockDiags);
+    const blocking = lockDiags.filter((item) => !item.note);
+    if (blocking.length) {
+      return { code: exitCode(blocking), stdout: output(lockDiags, opts.format), stderr: "" };
+    }
+  }
   const issueResult = staticIssueDiags(root, config, issue, "");
   const tree = loadTree(root, kdir(config));
   const before = cloneTree(tree);

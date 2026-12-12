@@ -1217,6 +1217,36 @@ test("verification parser rejects empty mechanical verification", () => {
   assert.equal((empty.stdout.match(/VERIF_EMPTY/g) || []).length, 1);
 });
 
+test("apply refuses tampered locked files before rewriting provisional ids", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.rmSync(path.join(dir, "docs/issues/invoice-reissue/design.md"));
+  commitAll(dir, "docs: requirements without design");
+  const srcBefore = read(dir, "src/invoice.js");
+  const requirementsBefore = read(dir, "docs/issues/invoice-reissue/requirements.md");
+  const specPath = path.join(dir, "docs/knowledge/specs/billing/invoice/spec.md");
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    files: ["test/invoice.test.js"],
+  });
+  commitAll(dir, "docs: verification");
+  assert.equal(sdd(dir, ["check", "--stage", "verify"]).status, 0);
+  const testBefore = "// REQ-INV-NEW-1\noriginal assertion\n";
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), testBefore);
+  const lockBefore = read(dir, "docs/issues/invoice-reissue/verification-lock.json");
+  const tampered = sdd(dir, ["apply", "--issue", "invoice-reissue"]);
+  assert.notEqual(tampered.status, 0);
+  assert.match(tampered.stdout, /VERIF_LOCK_TAMPERED/);
+  assert.equal(read(dir, "test/invoice.test.js"), testBefore);
+  assert.equal(read(dir, "src/invoice.js"), srcBefore);
+  assert.equal(read(dir, "docs/issues/invoice-reissue/requirements.md"), requirementsBefore);
+  assert.equal(fs.existsSync(specPath), false);
+  assert.match(read(dir, "test/invoice.test.js"), /REQ-INV-NEW-1/);
+  assert.equal(read(dir, "docs/issues/invoice-reissue/verification-lock.json"), lockBefore);
+});
+
 test("apply refreshes locked file hashes so close passes after provisional id rewrites", () => {
   const dir = tempRepo();
   prepare(dir);
