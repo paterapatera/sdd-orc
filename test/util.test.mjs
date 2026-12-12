@@ -27,6 +27,12 @@ test("fencedLineMask tracks fence character length and rejects invalid backtick 
   assert.equal(mask[6], true);
 });
 
+test("fencedLineMask opens tilde fences with an info string", () => {
+  const lines = ["~~~js", "# not a real heading", "still inside", "~~~"];
+  const mask = fencedLineMask(lines);
+  assert.deepEqual(mask, [true, true, true, true]);
+});
+
 test("fencedLineMask closes only on matching fence char and length", () => {
   const lines = ["````", "four ticks inside", "```", "still inside", "````"];
   const mask = fencedLineMask(lines);

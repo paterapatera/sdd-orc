@@ -73,17 +73,53 @@ function lessonTitle(body) {
   return match ? match[1].trim() : "";
 }
 
-function firstSentence(text) {
+function periodEndsSentence(text, index) {
+  const ch = text[index];
+  if (/[!?。．]/.test(ch)) return true;
+  if (ch !== ".") return false;
+  const before = text.slice(0, index);
+  const after = text.slice(index + 1);
+  if (/^\d/.test(after) && /(?:\d|v\d+)$/i.test(before)) return false;
+  if (/^\d/.test(after) && /\bv\d+\.\d+$/i.test(before)) return false;
+  if (/^g(?:\.|$)/i.test(after) && /\be$/i.test(before)) return false;
+  if (/^e(?:\.|$)/i.test(after) && /\bi$/i.test(before)) return false;
+  if (/\be\.g$/i.test(before)) return false;
+  if (/\bi\.e$/i.test(before)) return false;
+  if (/\betc$/i.test(before) && /^\./.test(after)) return false;
+  return true;
+}
+
+export function firstSentence(text) {
   const trimmed = text.replace(/\s+/g, " ").trim();
   if (!trimmed) return "";
   for (let index = 0; index < trimmed.length; index += 1) {
     const ch = trimmed[index];
     if (!/[。．.!?]/.test(ch)) continue;
-    const before = trimmed.slice(Math.max(0, index - 8), index);
-    if (/\bv\d+$/i.test(before) || /\be\.g$/i.test(before) || /\betc$/i.test(before)) continue;
+    if (!periodEndsSentence(trimmed, index)) continue;
     return trimmed.slice(0, index + 1).trim();
   }
   return trimmed.length > 120 ? trimmed.slice(0, 120).trim() : trimmed;
+}
+
+function parseLessonIndexEntry(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("* [")) return null;
+  let title = "";
+  let index = 3;
+  while (index < trimmed.length) {
+    if (trimmed[index] === "\\" && trimmed[index + 1] === "]") {
+      title += "]";
+      index += 2;
+      continue;
+    }
+    if (trimmed[index] === "]") break;
+    title += trimmed[index];
+    index += 1;
+  }
+  const rest = trimmed.slice(index);
+  const slugMatch = /^\]\(\/lessons\/([a-z0-9]+(?:-[a-z0-9]+)*)\/\)/.exec(rest);
+  if (!slugMatch) return null;
+  return { title, slug: slugMatch[1] };
 }
 
 function lessonSlugs(map, docsDir) {
@@ -284,7 +320,6 @@ export function validateCloseLessons(config, issue, files, map, diags, docsDir) 
 
 export function regenerateLessonsIndex(map, docsDir) {
   const indexRel = `${docsDir}/lessons/index.md`;
-  if (!map.has(indexRel) && !lessonSlugs(map, docsDir).length) return;
   const header = `# Lessons
 
 What went wrong in past work and which policy prevents a repeat.
@@ -323,9 +358,9 @@ export function validateLessons(map, docsDir, diags) {
 
   const indexedSlugs = new Set();
   for (const line of String(map.get(indexRel)).split("\n")) {
-    const match = /^\* \[([^\]]+)\]\(\/lessons\/([a-z0-9]+(?:-[a-z0-9]+)*)\/\)/.exec(line.trim());
+    const match = parseLessonIndexEntry(line);
     if (!match) continue;
-    indexedSlugs.add(match[2]);
+    indexedSlugs.add(match.slug);
   }
 
   for (const slug of slugs) {

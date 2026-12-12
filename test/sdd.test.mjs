@@ -950,6 +950,29 @@ test("check --stage impl reads untracked test files without git add", () => {
   assert.match(ignored.stdout, /TRACEABILITY_TEST/);
 });
 
+test("status rejects invalid --issue names with USAGE", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  const traversal = sdd(dir, ["status", "--issue", ".."]);
+  assert.equal(traversal.status, 2);
+  assert.match(traversal.stdout, /USAGE/);
+  const regexp = sdd(dir, ["status", "--issue", "fix(a"]);
+  assert.equal(regexp.status, 2);
+  assert.match(regexp.stdout, /USAGE/);
+});
+
+test("update succeeds when sdd.config.json omits skillsDir", () => {
+  const dir = tempRepo();
+  assert.equal(initRepo(dir).status, 0);
+  const config = JSON.parse(read(dir, "sdd.config.json"));
+  delete config.skillsDir;
+  fs.writeFileSync(path.join(dir, "sdd.config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  const updated = run([cliPath, "update"], dir);
+  assert.equal(updated.status, 0, updated.stderr + updated.stdout);
+  assert.deepEqual(JSON.parse(read(dir, "sdd.config.json")).skillsDir, [".agents"]);
+  assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-init/SKILL.md")), true);
+});
+
 test("status lists phase and next skill", () => {
   const dir = tempRepo();
   prepare(dir);

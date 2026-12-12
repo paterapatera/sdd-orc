@@ -335,10 +335,11 @@ function update(root) {
       process.stderr.write(`sdd.config.json:1: UPDATE_REMOVED_SKILL Removed obsolete skill ${name} from ${skillsDir}/skills/\n`);
     }
   }
+  config.skillsDir = skillsDirs(config);
   config.version = packageJson.version;
   writeConfig(root, config);
   const scriptRel = installScript(root, skillsDirs(config)[0]);
-  copySkills(root, config.skillsDir, {
+  copySkills(root, skillsDirs(config), {
     __SDD_DOCS_DIR__: config.docsDir,
     __SDD_KNOWLEDGE_DIR__: `${config.docsDir}/knowledge`,
     __SDD_LANG__: config.lang,

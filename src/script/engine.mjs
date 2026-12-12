@@ -1689,6 +1689,8 @@ function healStaleIndexes(root, config, tree, notes) {
       if (rel === lessonsIndexRel) lessonsIndexHealed = true;
     }
   }
+  const rootRel = `${docsDir}/index.md`;
+  if (lessonsIndexHealed && fresh.has(rootRel)) stale = true;
   if (!stale) return tree;
   const before = cloneTree(tree);
   writeTree(root, before, fresh);
@@ -1709,7 +1711,7 @@ function validateClose(root, config, issue, files, docsOnly, quick, diags) {
   }
   const knowledge = loadTree(root, kdir(config));
   if (!knowledge.has(`${kdir(config)}/lessons/index.md`)) {
-    diags.push(diag(`${kdir(config)}/lessons/index.md`, 1, "LESSONS_INDEX", "Run index to create lessons/index.md before close"));
+    diags.push(diag(`${kdir(config)}/lessons/index.md`, 1, "LESSONS_INDEX", `Run ${indexCommand(config)} to create lessons/index.md before close`));
   }
   validateCloseLessons(config, issue, files, knowledge, diags, kdir(config));
   validateCloseTreeChecks(root, config, issue, diags);
@@ -2090,6 +2092,10 @@ function runStatus(root, config, opts) {
   const setup = setupDiags(root, config);
   if (setup.some((item) => item.rule !== "SETUP_STEERING_MISSING")) {
     return { code: exitCode(setup), stdout: output(setup, opts.format), stderr: "" };
+  }
+  if (opts.issue) {
+    const issueError = validateIssueName(root, config, opts.issue);
+    if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
   }
   const branch = branchName(root);
   let issues = [];

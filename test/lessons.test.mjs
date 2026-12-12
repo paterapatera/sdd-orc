@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { cliPath, initRepo, lockIssueVerification, run, sdd, tempRepo, writeInvoiceIssue, writeSteering, commitAll, git } from "./helpers.mjs";
+import { cliPath, initRepo, lockIssueVerification, prepareRepo, run, sdd, tempRepo, writeInvoiceIssue, writeSteering, commitAll, git } from "./helpers.mjs";
 import {
   parseFixItems,
   parseFeedbackEntries,
@@ -10,6 +10,7 @@ import {
   TRIAL_TO_EFFECTIVE_ISSUE_COUNT,
   parseLastReviewedDate,
   LESSON_TARGETS,
+  firstSentence,
 } from "../src/script/lessons.mjs";
 
 function read(dir, rel) {
@@ -79,6 +80,45 @@ test("update and migrate add lessons index on older installs", () => {
   assert.equal(migrated.status, 0);
   assert.match(migrated.stdout, /lessons\/index/);
   assert.match(read(dir, "docs/knowledge/lessons/index.md"), /Lessons/);
+});
+
+test("firstSentence keeps version numbers and e.g. abbreviations intact", () => {
+  const version = firstSentence("Since v1.3.1 shipped we require tests.");
+  assert.match(version, /v1\.3\.1/);
+  assert.doesNotMatch(version, /Since v1\.3\.$/);
+  const abbrev = firstSentence("Use e.g. foo when the list is open.");
+  assert.match(abbrev, /e\.g\./);
+  assert.equal(abbrev, "Use e.g. foo when the list is open.");
+});
+
+test("lessons index accepts titles with escaped closing brackets", () => {
+  const dir = tempRepo();
+  assert.equal(initRepo(dir).status, 0);
+  writeSteering(dir);
+  const body = sampleLesson("bracket-title").replace("# Sample lesson", "# Release] notes");
+  fs.writeFileSync(path.join(dir, "docs/knowledge/lessons/bracket-title.md"), body);
+  assert.equal(sdd(dir, ["index"]).status, 0);
+  assert.match(read(dir, "docs/knowledge/lessons/index.md"), /Release\\\] notes/);
+  assert.equal(sdd(dir, ["check", "--scope", "knowledge"]).status, 0);
+});
+
+test("index creates missing lessons/index.md after lessons directory removed", () => {
+  const dir = tempRepo();
+  prepareRepo(dir);
+  fs.rmSync(path.join(dir, "docs/knowledge/lessons"), { recursive: true, force: true });
+  assert.equal(sdd(dir, ["index"]).status, 0);
+  assert.match(read(dir, "docs/knowledge/lessons/index.md"), /Lessons/);
+});
+
+test("check --fix recreates missing lessons/index.md", () => {
+  const dir = tempRepo();
+  prepareRepo(dir);
+  fs.rmSync(path.join(dir, "docs/knowledge/lessons/index.md"));
+  const healed = sdd(dir, ["check", "--fix"]);
+  assert.match(healed.stdout, /LESSONS_INDEX_REGEN/);
+  assert.match(read(dir, "docs/knowledge/lessons/index.md"), /Lessons/);
+  assert.equal(sdd(dir, ["index"]).status, 0);
+  assert.equal(sdd(dir, ["check"]).status, 0);
 });
 
 test("LESSON_TARGETS includes team-process", () => {
@@ -515,7 +555,7 @@ test("close reports missing lessons index and index recreates it", () => {
   commitAll(dir, "docs: quick");
   const closed = sdd(dir, ["check", "--stage", "close", "--issue", "quick-fix"]);
   assert.match(closed.stdout, /LESSONS_INDEX/);
-  assert.equal(run([cliPath, "migrate"], dir).status, 0);
+  assert.equal(sdd(dir, ["index"]).status, 0);
   assert.match(read(dir, "docs/knowledge/lessons/index.md"), /Lessons/);
 });
 

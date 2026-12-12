@@ -193,10 +193,10 @@ export function fencedLineMask(lines) {
       }
       continue;
     }
-    const tildeOpen = /^~{3,}(?:\s*)$/.exec(trimmed);
+    const tildeOpen = /^(~{3,})(.*)$/.exec(trimmed);
     if (tildeOpen) {
       fenceChar = "~";
-      fenceLen = tildeOpen[0].trimEnd().length;
+      fenceLen = tildeOpen[1].length;
       inFence = true;
       inside[index] = true;
       continue;
