@@ -7,6 +7,11 @@ import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERS
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
+import { validateDocumentEnforcedBy } from "./enforced-by.mjs";
+import { addedLinesSince } from "./git-diff.mjs";
+import { validateAddedLinesStaticRules } from "./static-rules.mjs";
+import { emptyTestsForId, idOnDefinitionLines, idOnlyInComments, scenarioIdsFromIssueTexts } from "./traceability.mjs";
+import { validateVerificationLockRewrite } from "./verification-lock-audit.mjs";
 import { isMissingDependencyFailure, isVerifyStage, lockedVerificationCommands, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
 const SPEC_FILES = ["spec.md", "interfaces.md", "data.md", "quality.md"];
@@ -1098,11 +1103,11 @@ function validateTree(map, docsDir, options = {}) {
     if (typeof value !== "string") continue;
     const kind = classify(docsDir, rel);
     if (kind === "steering") validateSteering(rel, value, diags, map, docsDir);
-    if (kind === "adr") validateAdr(rel, value, diags, map, docsDir);
+    if (kind === "adr") validateAdr(rel, value, diags, map, docsDir, options);
     if (["doc", "adr", "steering", "index"].includes(kind)) validateLinks(rel, value, map, docsDir, diags);
   }
   validateGlossary(map, docsDir, diags);
-  validateLessons(map, docsDir, diags);
+  validateLessons(map, docsDir, diags, { root: options.root });
   finishRefs(map, docsDir, diags);
   if (options.stage === "close") {
     for (const [rel, value] of map) {
@@ -1247,8 +1252,9 @@ function validateSteering(rel, value, diags, map, docsDir) {
   }
 }
 
-function validateAdr(rel, value, diags, map, docsDir) {
+function validateAdr(rel, value, diags, map, docsDir, options = {}) {
   const parsed = splitFrontmatter(value);
+  if (options.root) validateDocumentEnforcedBy(options.root, rel, value, diags);
   const number = /^decision\/(\d+)-/.exec(rel.slice(rel.indexOf("decision/")));
   const h1 = /^# (ADR-\d+):/m.exec(parsed.body);
   if (!number || !h1 || h1[1] !== `ADR-${Number(number[1])}`) diags.push(diag(rel, 1, "ADR_STATUS", "Filename number and ADR id must match"));
@@ -1372,7 +1378,7 @@ function proposalType(proposal) {
   return /^-\s+Type:\s*(\S+)/m.exec(proposal)?.[1] || "";
 }
 
-function staticIssueDiags(root, config, issue, stage) {
+function staticIssueDiags(root, config, issue, stage, opts = {}) {
   const files = readIssue(root, config, issue);
   if (!fs.existsSync(files.dir)) return [diag(`${config.docsDir}/issues/${issue}`, 1, "ISSUE_NOT_FOUND", "Create the issue directory before running this command")];
   const diags = [];
@@ -1405,10 +1411,11 @@ function staticIssueDiags(root, config, issue, stage) {
   }
   if (files.research) validateResearch(files.research, delta, diags, config, issue);
   if (files.verification) {
-    if (isVerifyStage(stage)) lockVerification(root, config, issue, files.verification, diags);
+    if (isVerifyStage(stage)) lockVerification(root, config, issue, files.verification, diags, { recordRed: opts.recordRed });
     else validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags, { root });
   }
   if (stage === "impl" || stage === "close") validateVerificationForImpl(root, config, issue, files, diags, { quick, docsOnly });
+  if (stage === "impl") validateVerificationLockRewrite(root, config, issue, files, opts, git, diags);
   if (stage === "close") validateClose(root, config, issue, files, docsOnly, quick, diags);
   if (stage === "impl") validateImpl(root, config, issue, files, diags);
   return { diags, deltas, docsOnly, quick };
@@ -1589,7 +1596,7 @@ function validateDesignMechanical(files, config, issue, diags) {
   }
 }
 
-function traceabilityTestBlob(root, config, files, issue) {
+function traceabilityTestFileTexts(root, config, files, issue) {
   const texts = new Map(loadTestFileTexts(root, config));
   const prefer = new Set();
   if (files.verification) {
@@ -1605,28 +1612,81 @@ function traceabilityTestBlob(root, config, files, issue) {
       if (isTestPath(rel)) prefer.add(rel);
     }
   }
-  for (const rel of prefer) {
-    const abs = path.join(root, rel);
-    if (!fs.existsSync(abs) || fs.statSync(abs).isDirectory()) continue;
-    const buffer = fs.readFileSync(abs);
-    if (!buffer.includes(0)) texts.set(rel, buffer.toString("utf8"));
+  if (prefer.size) {
+    const scoped = new Map();
+    for (const rel of prefer) {
+      const abs = path.join(root, rel);
+      if (!fs.existsSync(abs) || fs.statSync(abs).isDirectory()) continue;
+      const buffer = fs.readFileSync(abs);
+      if (!buffer.includes(0)) scoped.set(rel, buffer.toString("utf8"));
+    }
+    return scoped;
   }
-  return [...texts.values()].join("\n");
+  return texts;
+}
+
+function traceabilityTestBlob(root, config, files, issue) {
+  return [...traceabilityTestFileTexts(root, config, files, issue).values()].join("\n");
+}
+
+function traceabilityStrictErrors(config) {
+  return config?.traceabilityStrictErrors === true;
+}
+
+function reportTraceabilityId(config, id, fileTexts, designPath, diags, { scopedLocked }) {
+  let onDefinition = false;
+  let commentOnly = false;
+  let emptyTest = false;
+  for (const [, text] of fileTexts) {
+    if (idOnDefinitionLines(text, id, config).length) onDefinition = true;
+    if (idOnlyInComments(text, id, config)) commentOnly = true;
+    if (emptyTestsForId(text, id, config).length) emptyTest = true;
+  }
+  const strict = traceabilityStrictErrors(config);
+  if (!onDefinition) {
+    if (commentOnly) {
+      diags.push(diag(designPath, 1, "TRACEABILITY_COMMENT_ONLY", `${id} appears only in comments, not on a test definition line`, { note: !strict }));
+    } else {
+      const pattern = new RegExp(`\\b${escapeRegExp(id)}\\b`);
+      const blob = [...fileTexts.values()].join("\n");
+      if (scopedLocked || !pattern.test(blob)) {
+        diags.push(diag(designPath, 1, "TRACEABILITY_TEST", `${id} has no reference on an automated test definition line`));
+      }
+    }
+  }
+  if (emptyTest) {
+    diags.push(diag(designPath, 1, "TRACEABILITY_EMPTY_TEST", `${id} is named on a test definition without assertion keywords`, { note: !strict }));
+  }
+}
+
+function validateScenarioTraceability(config, issue, files, fileTexts, diags) {
+  const scenarioIds = scenarioIdsFromIssueTexts(files.requirements, files.design);
+  if (!scenarioIds.length) return;
+  const reqPath = `${config.docsDir}/issues/${issue}/requirements.md`;
+  const strict = traceabilityStrictErrors(config);
+  for (const id of scenarioIds) {
+    let onDefinition = false;
+    for (const [, text] of fileTexts) {
+      if (idOnDefinitionLines(text, id, config).length) onDefinition = true;
+    }
+    if (!onDefinition) {
+      diags.push(diag(reqPath, 1, "TRACEABILITY_SCENARIO", `${id} has no reference on an automated test definition line`, { note: !strict }));
+    }
+  }
 }
 
 function validateAutomatedTraceability(root, config, issue, files, diags) {
   const section = sectionText(files.design, "Requirements Traceability");
   if (/^\s*none\s*$/i.test(section.trim())) return;
   const rows = markdownTable(section);
-  const blob = traceabilityTestBlob(root, config, files, issue);
+  const fileTexts = traceabilityTestFileTexts(root, config, files, issue);
+  const designPath = `${config.docsDir}/issues/${issue}/design.md`;
+  const scopedLocked = Boolean(files.verification && parseVerificationMarkdown(files.verification).files.length);
   for (const row of rows) {
     if (!idNeedsAutomatedTest(row[2] || "")) continue;
-    const id = row[0];
-    const pattern = new RegExp(`\\b${escapeRegExp(id)}\\b`);
-    if (!pattern.test(blob)) {
-      diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "TRACEABILITY_TEST", `${id} has no reference in automated test files`));
-    }
+    reportTraceabilityId(config, row[0], fileTexts, designPath, diags, { scopedLocked });
   }
+  validateScenarioTraceability(config, issue, files, fileTexts, diags);
 }
 
 function newRequirementIdsFromDelta(delta) {
@@ -1641,14 +1701,13 @@ function newRequirementIdsFromDelta(delta) {
 }
 
 function validateRequirementsOnlyAutomatedTraceability(root, config, issue, files, delta, diags) {
-  const blob = traceabilityTestBlob(root, config, files, issue);
+  const fileTexts = traceabilityTestFileTexts(root, config, files, issue);
   const reqPath = `${config.docsDir}/issues/${issue}/requirements.md`;
+  const scopedLocked = Boolean(files.verification && parseVerificationMarkdown(files.verification).files.length);
   for (const id of newRequirementIdsFromDelta(delta)) {
-    const pattern = new RegExp(`\\b${escapeRegExp(id)}\\b`);
-    if (!pattern.test(blob)) {
-      diags.push(diag(reqPath, 1, "TRACEABILITY_TEST", `${id} has no reference in automated test files`));
-    }
+    reportTraceabilityId(config, id, fileTexts, reqPath, diags, { scopedLocked });
   }
+  validateScenarioTraceability(config, issue, files, fileTexts, diags);
 }
 
 function validateResearch(research, delta, diags, config, issue) {
@@ -1799,7 +1858,7 @@ function takeFlagValue(argv, index, flag) {
 }
 
 function parseScriptArgs(argv) {
-  const opts = { _: [], issue: "", scope: "", stage: "", format: "text", base: "", codes: [], allowMissing: false, all: false, fix: false };
+  const opts = { _: [], issue: "", scope: "", stage: "", format: "text", base: "", codes: [], allowMissing: false, all: false, fix: false, recordRed: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--issue") {
@@ -1835,6 +1894,7 @@ function parseScriptArgs(argv) {
     } else if (arg === "--allow-missing") opts.allowMissing = true;
     else if (arg === "--all") opts.all = true;
     else if (arg === "--fix") opts.fix = true;
+    else if (arg === "--record-red") opts.recordRed = true;
     else if (arg.startsWith("--")) opts.unknown = arg;
     else opts._.push(arg);
   }
@@ -1846,6 +1906,7 @@ function validateScriptArgs(opts) {
   if (opts.scope && !ALLOWED_SCOPES.has(opts.scope)) return diag("sdd.mjs", 1, "USAGE", `Unknown --scope ${opts.scope}`);
   if (opts.stage && !ALLOWED_STAGES.has(opts.stage)) return diag("sdd.mjs", 1, "USAGE", `Unknown --stage ${opts.stage}`);
   if (opts.format && !ALLOWED_FORMATS.has(opts.format)) return diag("sdd.mjs", 1, "USAGE", `Unknown --format ${opts.format}`);
+  if (opts.recordRed && !isVerifyStage(opts.stage)) return diag("sdd.mjs", 1, "USAGE", "--record-red is only valid with check --stage verify");
   return null;
 }
 
@@ -1856,8 +1917,8 @@ export function runCommand(start, argv) {
   }
   const opts = parseScriptArgs(argv);
   const command = opts._[0] || "";
-  if (!command || opts.unknown || !["check", "stamp", "apply", "renumber", "index", "status", "fp", "sync-base"].includes(command)) {
-    return { code: 2, stdout: "Usage: sdd.mjs check|stamp|apply|renumber|index|status|fp|sync-base [options]\n", stderr: "" };
+  if (!command || opts.unknown || !["check", "stamp", "apply", "renumber", "index", "status", "next", "fp", "sync-base"].includes(command)) {
+    return { code: 2, stdout: "Usage: sdd.mjs check|stamp|apply|renumber|index|status|next|fp|sync-base [options]\n", stderr: "" };
   }
   const argError = validateScriptArgs(opts);
   if (argError) return { code: 2, stdout: output([argError], opts.format), stderr: "" };
@@ -1885,6 +1946,7 @@ export function runCommand(start, argv) {
     return { code: 0, stdout: "", stderr: "" };
   }
   if (command === "status") return runStatus(root, config, opts);
+  if (command === "next") return runNext(root, config, opts);
   if (command === "check") return runCheck(root, config, opts);
   if (command === "stamp") return runStamp(root, config, opts);
   if (command === "apply") return runApply(root, config, opts);
@@ -2088,6 +2150,41 @@ function runFp(root, config, opts) {
   return { code: 0, stdout: formatFpReport(issue, result, opts.format), stderr: "" };
 }
 
+function scriptRel(config) {
+  return path.posix.join((config?.skillsDir || [".agents"])[0], "skills/sdd-scripts/sdd.mjs");
+}
+
+function nextStageCommand(nextSkill, issue) {
+  if (nextSkill === "sdd-verify") return `check --stage verify --issue ${issue}`;
+  if (nextSkill === "sdd-impl") return `check --stage impl --issue ${issue}`;
+  if (nextSkill === "sdd-close") return `check --stage close --issue ${issue}`;
+  if (nextSkill === "sdd-req" || nextSkill === "sdd-quick" || nextSkill === "sdd-reverse" || nextSkill === "sdd-init") {
+    return `check --issue ${issue}`;
+  }
+  return `status --issue ${issue}`;
+}
+
+function runNext(root, config, opts) {
+  const setup = setupDiags(root, config);
+  if (setup.some((item) => item.rule !== "SETUP_STEERING_MISSING")) {
+    return { code: exitCode(setup), stdout: output(setup, opts.format), stderr: "" };
+  }
+  const issue = resolveIssue(root, config, opts.issue);
+  if (!issue) {
+    return { code: 2, stdout: "", stderr: "sdd.mjs next:1: USAGE Pass --issue <name> or run on a feature branch\n" };
+  }
+  const issueError = validateIssueName(root, config, issue);
+  if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
+  const status = issueStatus(root, config, issue);
+  const runtime = config.runtime === "bun" ? "bun" : "node";
+  const command = nextStageCommand(status.nextSkill, issue);
+  const text = `${status.phase} → /${status.nextSkill}: ${status.detail}; run ${runtime} ${scriptRel(config)} ${command}`;
+  if (opts.format === "json") {
+    return { code: 0, stdout: `${JSON.stringify({ ...status, command: `${runtime} ${scriptRel(config)} ${command}` }, null, 2)}\n`, stderr: "" };
+  }
+  return { code: 0, stdout: `${text}\n`, stderr: "" };
+}
+
 function runStatus(root, config, opts) {
   const setup = setupDiags(root, config);
   if (setup.some((item) => item.rule !== "SETUP_STEERING_MISSING")) {
@@ -2153,7 +2250,7 @@ function runCheck(root, config, opts) {
     : loadTree(root, kdir(config));
   let diags = [...healNotes, ...validateTree(tree, kdir(config), { lang: config.lang || "en", root, stage: opts.stage, config })];
   if (issuePresent) {
-    const issueResult = staticIssueDiags(root, config, issue, opts.stage);
+    const issueResult = staticIssueDiags(root, config, issue, opts.stage, opts);
     diags = diags.concat(issueResult.diags);
     const simulated = simulate(tree, kdir(config), issueResult.deltas, issue, { lang: config.lang || "en", root });
     diags = diags.concat(simulated.diags.filter((item) => !diags.some((existing) => existing.rule === item.rule && existing.path === item.path && existing.message === item.message)));
@@ -2166,6 +2263,9 @@ function runCheck(root, config, opts) {
   }
   if (opts.stage === "impl" && issuePresent) {
     const issueFiles = readIssue(root, config, issue);
+    const skipPrefixes = [config.docsDir, ...(config.skillsDir || []).map((dir) => `${dir.replace(/\/+$/, "")}/skills`)].map((dir) => `${dir.replace(/\/+$/, "")}/`);
+    const added = addedLinesSince(root, opts.base || config.baseBranch || "main", git, (rel) => !skipPrefixes.some((prefix) => rel.startsWith(prefix)));
+    validateAddedLinesStaticRules(added, config, diags);
     if (!hasBlockingVerifErrors(diags)) {
       runTestCommand(root, config, diags, { skipCommands: verificationCommandSet(root, config, issue, issueFiles) });
     }

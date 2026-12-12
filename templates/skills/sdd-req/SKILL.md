@@ -68,9 +68,11 @@ Before Finish, reread the whole file against this list. Fix each failure. Ask an
 
 Delete `base:` lines you rewrote, then run `__SDD_RUNTIME__ __SDD_SCRIPT__ stamp --issue <feature>` and `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`. Commit only this issue directory, including `proposal.md` when it is still uncommitted, as `docs: ...` in `__SDD_LANG__`. Stage named paths. Do not use `git add -A` or `git add .`. A tracker key prefix becomes the commit scope. The default next skill is `/sdd-verify`. Run `/sdd-design` first when the change is hard to reverse (database schema, authentication or authorization, external integrations, or cross-cutting architecture).
 
+Optional: you may land `/sdd-req` and `/sdd-verify` in **one** commit when both documents are ready. Always run `check --stage verify` and include `verification-lock.json` **before** implementation starts, even when it shares a commit with requirements.
+
 ## Issue feedback (`feedback.md`)
 
-Append to `__SDD_DOCS_DIR__/issues/<current-branch>/feedback.md` (create with `# Feedback` if missing). One entry per event: `## YYYY-MM-DD sdd-req — <kind>` then a short summary. Commit `feedback.md` on the branch when you append. Do not read `knowledge/lessons/`.
+Follow `issue-feedback.md` in this skills folder. Use kind prefix `sdd-req` in entry headings.
 
 Record when:
 
