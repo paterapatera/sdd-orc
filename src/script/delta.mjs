@@ -1,9 +1,11 @@
-import { parseMeta, parseListValue } from "./util.mjs";
+import { fencedLineMask, parseMeta, parseListValue } from "./util.mjs";
 
 export function headingNodes(markdown) {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const fenceMask = fencedLineMask(lines);
   const heads = [];
   for (let index = 0; index < lines.length; index += 1) {
+    if (fenceMask[index]) continue;
     const match = /^(#{1,6}) (.*)$/.exec(lines[index]);
     if (match) heads.push({ level: match[1].length, title: match[2].trim(), index });
   }

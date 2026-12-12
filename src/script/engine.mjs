@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { regenerateLessonsIndex, validateLessons, validateCloseLessons } from "./lessons.mjs";
 import { runSyncBase } from "./sync-base.mjs";
-import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERSION, KINDS, LOCKED_SECTIONS, MANAGED_TYPES, PROVISIONAL_RE, REQUIRED_STEERING, SPEC_H2, STEERING_H2, TEST_LEVELS, VERIFICATIONS, baseHash, compareTerms, diag, formatDiagnostics, freshIdPattern, isKebabTag, joinDoc, kebab, localDate, normalizeForHash, parseListValue, renderFrontmatter, sameAfterApply, shiftHeadings, splitFrontmatter, stripCodeFences } from "./util.mjs";
+import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERSION, KINDS, LOCKED_SECTIONS, MANAGED_TYPES, PROVISIONAL_RE, REQUIRED_STEERING, SPEC_H2, SPAWN_MAX_BUFFER, STEERING_H2, TEST_LEVELS, VERIFICATIONS, baseHash, compareTerms, diag, formatDiagnostics, freshIdPattern, isKebabTag, isQuickIssue, joinDoc, kebab, localDate, normalizeForHash, parseListValue, renderFrontmatter, sameAfterApply, shiftHeadings, spawnResultFailureMessage, splitFrontmatter, stripCodeFences, truncateDiagDetail } from "./util.mjs";
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
@@ -1346,7 +1346,7 @@ function staticIssueDiags(root, config, issue, stage) {
   if (!fs.existsSync(files.dir)) return [diag(`${config.docsDir}/issues/${issue}`, 1, "ISSUE_NOT_FOUND", "Create the issue directory before running this command")];
   const diags = [];
   const docsOnly = proposalType(files.proposal) === "docs" && !files.design;
-  const quick = !files.requirements && !files.design && Boolean(files.proposal);
+  const quick = isQuickIssue(files);
   if (files.task) {
     diags.push(diag(`${config.docsDir}/issues/${issue}/task.md`, 1, "ISSUE_TASK_OBSOLETE", "task.md was removed; delete it and use verification.md with /sdd-verify"));
   }
@@ -1784,6 +1784,9 @@ export function runCommand(start, argv) {
     if (blocking.length) return { code: exitCode(blocking), stdout: output(blocking, opts.format), stderr: "" };
   }
   if (command === "sync-base") {
+    if (!config || config.invalid) {
+      return { code: 2, stdout: "", stderr: "sdd.config.json:1: SETUP_CONFIG_MISSING Run npx @paterapatera/sdd-orc init\n" };
+    }
     const base = opts.base || config.baseBranch || "main";
     return runSyncBase(root, base, (cwd, args) => git(cwd, args));
   }
@@ -1848,8 +1851,7 @@ function validateImpl(root, config, issue, files, diags) {
   for (const item of parseManualVerificationItems(files.verification)) {
     if (!item.done) diags.push(diag(manualPath, item.line, "IMPL_HUMAN_PENDING", `Manual verification awaits: ${item.text}`, { note: true }));
   }
-  const quick = !files.requirements && !files.design && Boolean(files.proposal);
-  if (quick) return;
+  if (isQuickIssue(files)) return;
   const deltas = [];
   if (files.requirements) deltas.push(parseDeltaMarkdown(files.requirements, "requirements"));
   if (files.design) deltas.push(parseDeltaMarkdown(files.design, "design"));
@@ -1863,18 +1865,29 @@ function runTestCommand(root, config, diags) {
   if (!command || typeof command !== "string" || !command.trim()) return;
   const shell = process.platform === "win32" ? "cmd.exe" : "/bin/sh";
   const args = process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-c", command];
-  const result = spawnSync(shell, args, { cwd: root, encoding: "utf8" });
-  if ((result.status ?? 1) !== 0) {
-    const detail = `${result.stdout || ""}${result.stderr || ""}`.trim();
-    diags.push(diag("sdd.config.json", 1, "IMPL_TEST_COMMAND", `testCommand failed with exit ${result.status ?? 1}`, detail ? { detail } : {}));
+  const result = spawnSync(shell, args, { cwd: root, encoding: "utf8", maxBuffer: SPAWN_MAX_BUFFER });
+  const failure = spawnResultFailureMessage(result, "testCommand failed");
+  if (failure) {
+    const rawDetail = `${result.stdout || ""}${result.stderr || ""}`.trim();
+    const detail = rawDetail ? truncateDiagDetail(rawDetail) : "";
+    diags.push(diag("sdd.config.json", 1, "IMPL_TEST_COMMAND", failure, detail ? { detail } : {}));
   }
 }
 
-function proposalQuick(proposal) {
-  const caps = /^-\s+Capabilities:\s*(.+)$/m.exec(proposal)?.[1]?.trim();
-  const steering = /^-\s+Steering:\s*(.+)$/m.exec(proposal)?.[1]?.trim();
-  const decisions = /^-\s+Decisions:\s*(.+)$/m.exec(proposal)?.[1]?.trim();
-  return caps === "none" && steering === "none" && decisions === "none";
+function quickIssueStatus(root, config, issue, files, onBranch) {
+  const paths = verificationPaths(config, issue);
+  const hasLock = Boolean(files.verificationLock) || fs.existsSync(path.join(root, paths.lock));
+  if (files.verification && hasLock) {
+    const pendingHuman = parseManualVerificationItems(files.verification).filter((item) => !item.done);
+    if (pendingHuman.length) {
+      return { issue, onBranch, phase: "manual", nextSkill: "sdd-impl", detail: `Human verification pending: ${pendingHuman.length} item(s)` };
+    }
+    return { issue, onBranch, phase: "quick", nextSkill: "sdd-pr", detail: "Quick issue ready for pull request text; run /sdd-close after review approval" };
+  }
+  if (files.verification && !hasLock) {
+    return { issue, onBranch, phase: "verification", nextSkill: "sdd-verify", detail: "Run check --stage verify to lock verification.md" };
+  }
+  return { issue, onBranch, phase: "proposal", nextSkill: "sdd-quick", detail: "Proposal written" };
 }
 
 function issueStatus(root, config, issue) {
@@ -1892,12 +1905,11 @@ function issueStatus(root, config, issue) {
   }
   const files = readIssue(root, config, issue);
   const type = proposalType(files.proposal);
-  const quick = !files.requirements && !files.design && Boolean(files.proposal);
   if (!files.proposal) return { issue, onBranch, phase: "init", nextSkill: "sdd-init", detail: "proposal.md is missing" };
-  if (quick) return { issue, onBranch, phase: "quick", nextSkill: "sdd-pr", detail: "Quick issue ready for pull request text; run /sdd-close after review approval" };
   if (type === "docs" && !files.requirements) return { issue, onBranch, phase: "reverse", nextSkill: "sdd-reverse", detail: "Docs-only reverse issue" };
   if (!files.requirements) {
-    return { issue, onBranch, phase: "proposal", nextSkill: proposalQuick(files.proposal) ? "sdd-quick" : "sdd-req", detail: "Proposal written" };
+    if (isQuickIssue(files)) return quickIssueStatus(root, config, issue, files, onBranch);
+    return { issue, onBranch, phase: "proposal", nextSkill: "sdd-req", detail: "Proposal written" };
   }
   return verificationIssueStatus(root, config, issue, files, onBranch);
 }

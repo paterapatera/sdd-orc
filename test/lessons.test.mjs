@@ -194,6 +194,26 @@ test("parseFeedbackEntries keeps body lines for every section", () => {
   assert.equal(parseFeedbackEntries("# Feedback\n\nPreamble only\n").length, 0);
 });
 
+test("parseFeedbackEntries ignores ## headings inside fenced code blocks", () => {
+  const feedback = `# Feedback
+
+## 2026-12-01 sdd-impl — a
+
+Real body.
+
+\`\`\`md
+## not an entry boundary
+still one entry
+\`\`\`
+
+- Lessons: my-slug
+`;
+  const entries = parseFeedbackEntries(feedback);
+  assert.equal(entries.length, 1);
+  assert.match(entries[0].lines.join("\n"), /still one entry/);
+  assert.match(entries[0].lines.join("\n"), /Lessons: my-slug/);
+});
+
 test("validateCloseLessons checks each feedback section independently", () => {
   const config = { docsDir: "docs" };
   const map = new Map([["docs/knowledge/lessons/bound-the-unit.md", sampleLesson("bound-the-unit")]]);

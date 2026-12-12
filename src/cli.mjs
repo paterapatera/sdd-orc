@@ -255,6 +255,7 @@ function update(root) {
     if (!fs.existsSync(destination)) continue;
     for (const name of fs.readdirSync(destination)) {
       if (name === "sdd-scripts" || templateNames.has(name)) continue;
+      if (!name.startsWith("sdd-") && !OBSOLETE_SKILLS.has(name)) continue;
       fs.rmSync(path.join(destination, name), { recursive: true, force: true });
       process.stderr.write(`sdd.config.json:1: UPDATE_REMOVED_SKILL Removed obsolete skill ${name} from ${skillsDir}/skills/\n`);
     }

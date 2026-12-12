@@ -1,5 +1,5 @@
 import path from "node:path";
-import { diag } from "./util.mjs";
+import { diag, fencedLineMask } from "./util.mjs";
 
 export const LESSON_STATUSES = ["candidate", "trial", "effective", "ineffective", "rejected"];
 export const LESSON_TARGETS = ["steering", "config-or-code", "sdd-orc-skill", "team-process"];
@@ -31,9 +31,14 @@ export function isLessonsIndexRel(docsDir, rel) {
 function parseSections(body) {
   const sections = new Map();
   const lines = body.replace(/\r\n/g, "\n").replace(/\s+$/, "").split("\n");
-  const h1 = lines.findIndex((line) => /^# /.test(line));
+  const fenceMask = fencedLineMask(lines);
+  const h1 = lines.findIndex((line, i) => !fenceMask[i] && /^# /.test(line));
   let index = h1 >= 0 ? h1 + 1 : 0;
   while (index < lines.length) {
+    if (fenceMask[index]) {
+      index += 1;
+      continue;
+    }
     const match = /^## (.+)$/.exec(lines[index]);
     if (!match) {
       index += 1;
@@ -42,7 +47,14 @@ function parseSections(body) {
     const title = match[1].trim();
     const start = index + 1;
     index += 1;
-    while (index < lines.length && !/^## /.test(lines[index]) && !/^# /.test(lines[index])) index += 1;
+    while (index < lines.length) {
+      if (fenceMask[index]) {
+        index += 1;
+        continue;
+      }
+      if (/^## /.test(lines[index]) || /^# /.test(lines[index])) break;
+      index += 1;
+    }
     const content = lines.slice(start, index).join("\n").trim();
     sections.set(title, content);
   }
@@ -134,8 +146,13 @@ export function parseFeedbackEntries(feedbackText) {
   if (!feedbackText.trim()) return [];
   const entries = [];
   const lines = feedbackText.replace(/\r\n/g, "\n").split("\n");
+  const fenceMask = fencedLineMask(lines);
   let index = 0;
   while (index < lines.length) {
+    if (fenceMask[index]) {
+      index += 1;
+      continue;
+    }
     const match = /^## (.+)$/.exec(lines[index]);
     if (!match) {
       index += 1;
@@ -145,7 +162,14 @@ export function parseFeedbackEntries(feedbackText) {
     const line = index + 1;
     const start = index + 1;
     index += 1;
-    while (index < lines.length && !/^## /.test(lines[index])) index += 1;
+    while (index < lines.length) {
+      if (fenceMask[index]) {
+        index += 1;
+        continue;
+      }
+      if (/^## /.test(lines[index])) break;
+      index += 1;
+    }
     entries.push({ heading, line, lines: lines.slice(start, index) });
   }
   return entries;

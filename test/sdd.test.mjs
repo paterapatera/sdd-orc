@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { shallProblem } from "../src/script/delta.mjs";
+import { headingNodes, parseDeltaMarkdown, shallProblem } from "../src/script/delta.mjs";
+import { isQuickIssue } from "../src/script/util.mjs";
 import { CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, KINDS, VERIFICATIONS } from "../src/script/util.mjs";
 import { appendInvoiceTestIds, cliPath, commitAll, git, initRepo, run, sdd, tempRepo, writeInvoiceIssue, writeSteering, writeVerification } from "./helpers.mjs";
 
@@ -34,7 +35,7 @@ test("init, update, and migrate install one shared script", () => {
   const created = initRepo(dir, ["--skills-dir", ".agents", "--skills-dir", ".claude", "--lang", "ja", "--runtime", "bun"]);
   assert.equal(created.status, 0, created.stderr + created.stdout);
   const config = JSON.parse(read(dir, "sdd.config.json"));
-  assert.equal(config.version, "1.3.0");
+  assert.equal(config.version, "1.3.1");
   assert.equal(config.formatVersion, 1);
   assert.equal(config.lang, "ja");
   assert.deepEqual(config.skillsDir, [".agents", ".claude"]);
@@ -881,7 +882,7 @@ test("init through close check ships one package version", () => {
   const config = JSON.parse(read(dir, "sdd.config.json"));
   assert.equal(version.status, 0, version.stderr);
   assert.equal(version.stdout.trim(), config.version);
-  assert.equal(config.version, "1.3.0");
+  assert.equal(config.version, "1.3.1");
   assert.match(read(dir, "docs/knowledge/specs/billing/invoice/spec.md"), /REQ-INV-1/);
   assert.doesNotMatch(read(dir, "src/invoice.js"), /-NEW-/);
 });
@@ -1080,6 +1081,10 @@ test("update stops before overwriting when migrate is required and removes obsol
   const before = read(dir, skillRel);
   fs.mkdirSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-legacy`), { recursive: true });
   fs.writeFileSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-legacy/SKILL.md`), "# legacy\n");
+  fs.mkdirSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-task`), { recursive: true });
+  fs.writeFileSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-task/SKILL.md`), "# task\n");
+  fs.mkdirSync(path.join(dir, `${config.skillsDir[0]}/skills/my-custom-skill`), { recursive: true });
+  fs.writeFileSync(path.join(dir, `${config.skillsDir[0]}/skills/my-custom-skill/SKILL.md`), "# mine\n");
   config.formatVersion = 0;
   fs.writeFileSync(path.join(dir, "sdd.config.json"), `${JSON.stringify(config, null, 2)}\n`);
   const blocked = run([cliPath, "update"], dir);
@@ -1092,6 +1097,141 @@ test("update stops before overwriting when migrate is required and removes obsol
   assert.equal(updated.status, 0, updated.stderr);
   assert.match(updated.stderr, /UPDATE_REMOVED_SKILL/);
   assert.equal(fs.existsSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-legacy`)), false);
+  assert.equal(fs.existsSync(path.join(dir, `${config.skillsDir[0]}/skills/sdd-task`)), false);
+  assert.equal(fs.existsSync(path.join(dir, `${config.skillsDir[0]}/skills/my-custom-skill`)), true);
+  assert.equal(read(dir, `${config.skillsDir[0]}/skills/my-custom-skill/SKILL.md`), "# mine\n");
+});
+
+test("status at proposal stage distinguishes normal and quick issues", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  const issueDir = path.join(dir, "docs/issues/proposal-only");
+  fs.mkdirSync(issueDir, { recursive: true });
+  const normalProposal = `# Typos in readme
+
+## Why
+- Background: Text is wrong.
+- Affected: Readers
+- Outcome: Text is fixed.
+
+## What Changes
+- Fix spelling.
+
+## Impact
+- Type: fix
+- Capabilities: none
+- Steering: /steering/tech.md - Stack
+- Decisions: none
+- Code: README.md
+
+## Out of Scope
+- Layout
+`;
+  const quickProposal = `# Fix log level
+
+## Why
+- Background: Too noisy.
+- Affected: Developers
+- Outcome: Quieter logs.
+
+## What Changes
+- Lower default level.
+
+## Impact
+- Type: fix
+- Capabilities: none
+- Steering: none
+- Decisions: none
+- Code: src/log.js
+
+## Out of Scope
+- Metrics
+`;
+  fs.writeFileSync(path.join(issueDir, "proposal.md"), normalProposal);
+  commitAll(dir, "docs: normal proposal on main");
+  git(["checkout", "-b", "proposal-only"], dir);
+  const normalStatus = sdd(dir, ["status"]);
+  assert.match(normalStatus.stdout, /proposal-only: proposal -> \/sdd-req/);
+
+  git(["checkout", "main"], dir);
+  const quickIssue = path.join(dir, "docs/issues/quick-fix");
+  fs.mkdirSync(quickIssue, { recursive: true });
+  fs.writeFileSync(path.join(quickIssue, "proposal.md"), quickProposal);
+  commitAll(dir, "docs: quick proposal on main");
+  git(["checkout", "-b", "quick-fix"], dir);
+  const quickStatus = sdd(dir, ["status"]);
+  assert.match(quickStatus.stdout, /quick-fix: proposal -> \/sdd-quick/);
+
+  writeVerification(dir, "quick-fix", { commands: ["node -e \"process.exit(0)\""] });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "quick-fix"]).status, 0);
+  const quickReady = sdd(dir, ["status"]);
+  assert.match(quickReady.stdout, /quick-fix: quick -> \/sdd-pr/);
+});
+
+test("headingNodes ignores hash headings inside fenced code in requirements delta", () => {
+  const markdown = `# Requirements
+
+## Context
+- Actors: Dev
+
+## Open Questions
+
+# Delta
+
+## /specs/billing/invoice/spec.md
+
+\`\`\`js
+# comment not a heading
+const x = 1;
+\`\`\`
+
+### ADDED
+
+#### REQ-BILL-NEW-1 Amount
+- The amount is shown.
+`;
+  const nodes = headingNodes(markdown);
+  assert.ok(!nodes.some((node) => node.title === "comment not a heading"));
+  assert.ok(nodes.some((node) => node.title === "REQ-BILL-NEW-1 Amount"));
+  const delta = parseDeltaMarkdown(markdown, "requirements");
+  assert.equal(delta.files.length, 1);
+  assert.equal(delta.files[0].added.length, 1);
+});
+
+test("isQuickIssue is false when Capabilities are not all none", () => {
+  const proposal = `# X
+
+## Impact
+- Capabilities:
+  - New: /specs/foo
+- Steering: none
+- Decisions: none
+`;
+  assert.equal(isQuickIssue({ requirements: "", design: "", proposal }), false);
+});
+
+test("check --stage impl accepts verification command with large stdout", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  const bigOut = "node -e \"process.stdout.write('x'.repeat(2 * 1024 * 1024)); process.exit(0)\"";
+  writeVerification(dir, "invoice-reissue", { commands: [bigOut] });
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
+  const impl = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.equal(impl.status, 0, impl.stdout);
+});
+
+test("sync-base without sdd.config.json reports SETUP_CONFIG_MISSING", () => {
+  const dir = tempRepo();
+  assert.equal(initRepo(dir).status, 0);
+  const scriptPath = path.join(dir, ".agents/skills/sdd-scripts/sdd.mjs");
+  fs.rmSync(path.join(dir, "sdd.config.json"));
+  const sync = run([scriptPath, "sync-base"], dir);
+  assert.equal(sync.status, 2);
+  assert.match(sync.stderr, /SETUP_CONFIG_MISSING/);
 });
 
 test("design-free issue passes verify, impl, apply, close without design.md", () => {
