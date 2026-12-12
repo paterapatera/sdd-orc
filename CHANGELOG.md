@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **CI base ref:** `resolveBaseRev` falls back to `origin/<baseBranch>`; unresolved base emits `BASE_REF_UNRESOLVED` during `staticRules` and verification-lock rewrite checks instead of silently skipping. README CI examples use `fetch-depth: 0`.
+- **`Enforced-by:`:** `npm run` / `bun run` script names are validated against `package.json` when present; tests and README/skills docs added.
+- **`staticRules`:** invalid regex and reasonless `allow` entries emit `STATIC_CONFIG`; `sdd.config.json` is excluded from scanning; optional per-rule `hint` on `STATIC_FORBIDDEN`.
+- **Docs:** configuration table for `requireVerification`, `commandTimeoutMs`, `traceabilityPattern`, `traceabilityAssertionPattern`, `skillsDir`, and `docsDir`; README JA aligned with EN on scenario IDs, `staticRules.allow`, and `VERIF_LOCK_REWRITTEN` (note).
 - **`check --stage relock`:** after merge or rebase, a person can refresh `verification-lock.json` with `check --stage relock --issue <feature> --reason "<why>"`. The command validates `verification.md`, updates content hashes, appends a `relocks` history entry, and does not relax `check --stage impl` tamper detection until relock succeeds. Older locks without `relocks` remain valid.
 - **Git flow docs:** merge-base conflict steps, post-merge branch deletion, and human-only relock during review/close (skills and README EN/JA).
 - **Skills:** streamline `/sdd-verify` and `/sdd-impl`; `/sdd-task` remains removed (verify replaced task). Fix stale mandatory `/sdd-design` wording in `/sdd-quick` and `/sdd-fix` (optional since 1.2.8).

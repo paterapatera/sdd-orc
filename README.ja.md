@@ -79,7 +79,24 @@ node .agents/skills/sdd-scripts/sdd.mjs next
 
 実装の段階でテストを自動実行したい場合だけ、`sdd.config.json` の任意項目 `testCommand` にコマンドを書きます。
 
-任意の `sdd.config.json` 項目として `staticRules`（追加行の禁止パターン、`STATIC_FORBIDDEN`）と `traceabilityStrictErrors`（コメントのみの要件参照をエラー化）があります。
+`sdd.config.json` の主な項目:
+
+| キー | 既定値 | 用途 |
+|---|---|---|
+| `docsDir` | `docs` | 仕様・issue・ナレッジのルート |
+| `skillsDir` | `[".agents"]` | スキル配置先（先頭に検査スクリプト） |
+| `baseBranch` | `main` | diff・`fp`・`sync-base`・lock 検査の既定ベース |
+| `testCommand` | （未設定） | `check --stage impl` がロック検証の後に実行するコマンド |
+| `requireVerification` | `true` | `false` のとき実装段階で検証ロック要件を省略 |
+| `commandTimeoutMs` | `300000` | `testCommand` とロック検証コマンドのタイムアウト（ミリ秒） |
+| `traceabilityPattern` | 組み込み | トレーサビリティ用のテスト定義行パターン（正規表現の配列） |
+| `traceabilityAssertionPattern` | 組み込み | 空テスト検出でアサーションとみなす部分文字列 |
+| `staticRules` | （未設定） | `check --stage impl` でベース以降の**追加行**を禁止パターン検査（`STATIC_FORBIDDEN`）。ルールごとの任意 `hint` を診断に付けられる。無効な正規表現や `reason` のない `allow` は `STATIC_CONFIG`。設定ファイル自身はスキャンしない |
+| `traceabilityStrictErrors` | `false` | `true` でコメントのみの要件参照と空テストをエラー化 |
+
+`staticRules.allow` は `{ "pattern": "...", "file": "optional/path", "reason": "why exempt" }` の形で、理由付きの除外を指定します（`reason` 必須）。
+
+ADR や教訓ページでは任意で `- Enforced-by: <パスまたはコマンド>` を書けます。`check --scope knowledge` がパス（リポジトリ相対・存在必須）とコマンド（`package.json` があるとき `npm run <script>` は `scripts` に実在必須）を検証し、欠けると `KNOWLEDGE_ENFORCED` を出します。
 
 ### 機械的検証のロック
 
@@ -87,7 +104,7 @@ node .agents/skills/sdd-scripts/sdd.mjs next
 
 1. **`/sdd-verify`** が `docs/issues/<name>/verification.md` を書きます（`# Mechanical verification`、`## Commands`、`## Locked files`、任意で `## Manual verification`）。ロックするパスは**その時点で存在**している必要があります（通常は**失敗する**受け入れテストや回帰テスト）。
 2. `check --stage verify` で `verification-lock.json`（内容のハッシュ）を生成します。任意で `check --stage verify --record-red` で非ゼロ終了の証拠を `redEvidence` に残せます。
-3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドと `testCommand`（設定されていれば。`verification.md` と同じコマンドは二重実行しません）を実行し、ロックした自動テスト上で要件 ID が**テスト定義行**に現れることを確認します（`design.md` があるときはトレーサビリティ表から、ないときは `requirements.md` の新規要件から）。`--base <ref>` 指定時は lock の書き換えを `VERIF_LOCK_REWRITTEN`（警告）で報告します。手動検証の未チェック項目もここで報告します。
+3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドと `testCommand`（設定されていれば。`verification.md` と同じコマンドは二重実行しません）を実行し、ロックした自動テスト上で要件 ID が**テスト定義行**（`it(`、`test(`、`def test_` など）に現れることを確認します（`design.md` があるときはトレーサビリティ表から、ないときは `requirements.md` の新規要件から）。任意のシナリオ ID（例: `REQ-INV-1#S1`）がテストで欠けていれば note を出します。`--base <ref>` 指定時は、`verification-lock.json` を同一ブランチで複数回コミットした場合や、ロック後にロック対象パスが変わった場合に `VERIF_LOCK_REWRITTEN`（note）を報告します。手動検証の未チェック項目もここで報告します。
 
 要件と検証を**1コミット**にまとめても構いません。実装開始前に必ず `check --stage verify` を通してください。
 
@@ -283,6 +300,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24

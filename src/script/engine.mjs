@@ -9,7 +9,7 @@ import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
 import { validateDocumentEnforcedBy } from "./enforced-by.mjs";
 import { addedLinesSince } from "./git-diff.mjs";
-import { validateAddedLinesStaticRules } from "./static-rules.mjs";
+import { normalizedStaticRules, validateAddedLinesStaticRules, validateStaticRulesConfig } from "./static-rules.mjs";
 import { emptyTestsForId, idOnDefinitionLines, idOnlyInComments, scenarioIdsFromIssueTexts } from "./traceability.mjs";
 import { validateVerificationLockRewrite } from "./verification-lock-audit.mjs";
 import { isMissingDependencyFailure, isRelockStage, isVerifyStage, lockedVerificationCommands, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, relockVerification, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
@@ -2282,9 +2282,29 @@ function runCheck(root, config, opts) {
   }
   if (opts.stage === "impl" && issuePresent) {
     const issueFiles = readIssue(root, config, issue);
+    const baseRef = opts.base || config.baseBranch || "main";
     const skipPrefixes = [config.docsDir, ...(config.skillsDir || []).map((dir) => `${dir.replace(/\/+$/, "")}/skills`)].map((dir) => `${dir.replace(/\/+$/, "")}/`);
-    const added = addedLinesSince(root, opts.base || config.baseBranch || "main", git, (rel) => !skipPrefixes.some((prefix) => rel.startsWith(prefix)));
-    validateAddedLinesStaticRules(added, config, diags);
+    const staticActive = normalizedStaticRules(config) != null;
+    const lockPaths = verificationPaths(config, issue);
+    const lock = readVerificationLock(path.join(root, lockPaths.lock));
+    const lockAuditActive = Boolean(lock && !lock.invalid);
+    const configRel = "sdd.config.json";
+    const pathFilter = (rel) => rel !== configRel && !skipPrefixes.some((prefix) => rel.startsWith(prefix));
+    if (staticActive) validateStaticRulesConfig(config, diags);
+    if (staticActive || lockAuditActive) {
+      const diffResult = addedLinesSince(root, baseRef, git, pathFilter);
+      if (!diffResult.ok) {
+        diags.push(diag(
+          configRel,
+          1,
+          "BASE_REF_UNRESOLVED",
+          `Cannot resolve base ref "${baseRef}" for added-line checks; use fetch-depth: 0 in CI and ensure origin/${baseRef} or ${baseRef} exists`,
+          process.env.CI || staticActive || lockAuditActive ? {} : { note: true },
+        ));
+      } else if (staticActive) {
+        validateAddedLinesStaticRules(diffResult.lines, config, diags);
+      }
+    }
     if (!hasBlockingVerifErrors(diags)) {
       runTestCommand(root, config, diags, { skipCommands: verificationCommandSet(root, config, issue, issueFiles) });
     }
