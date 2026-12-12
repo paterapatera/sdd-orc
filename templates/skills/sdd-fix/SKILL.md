@@ -22,7 +22,7 @@ For L1 and above, show one plan covering the level, each document, and the reaso
 
 Implement the fix. Retry a failing test twice, then stop. When verification is locked, re-run `check --stage verify` after document edits that change `verification.md` or locked files. When a merge or rebase of **`__SDD_BASE_BRANCH__`** changed locked file contents only (not a deliberate verify revision), stop and ask the person for `check --stage relock --issue <feature> --reason "<short reason>"` — do not relock yourself.
 
-For an issue created by `/sdd-quick`, L0 can be fixed in place. L1 and above stop and propose `/sdd-req`, `/sdd-design`, and `/sdd-verify`.
+For an issue created by `/sdd-quick`, L0 can be fixed in place. L1 and above stop and propose `/sdd-req`, optional `/sdd-design` when hard to reverse, and `/sdd-verify`.
 
 Commit L0 once with the proposal type. For L1 and above, commit the documents as `docs`, then commit the implementation with the proposal type. Stage named files only.
 
