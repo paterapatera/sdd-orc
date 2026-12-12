@@ -93,17 +93,20 @@ export function fileContentHash(root, rel) {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-export function buildVerificationLock(root, parsed, verificationText = "") {
+export function buildVerificationLock(root, parsed, verificationText = "", extras = {}) {
   const files = {};
   for (const rel of parsed.files) {
     files[rel] = fileContentHash(root, rel);
   }
-  return {
+  const lock = {
     formatVersion: VERIFICATION_LOCK_VERSION,
     definitionSha256: verificationDefinitionDigest(parsed, verificationText),
     commands: [...parsed.commands],
     files,
   };
+  if (extras.lockedAtCommit) lock.lockedAtCommit = extras.lockedAtCommit;
+  if (extras.redEvidence) lock.redEvidence = extras.redEvidence;
+  return lock;
 }
 
 export function readVerificationLock(lockPath) {
@@ -366,6 +369,8 @@ export function relockVerification(root, config, issue, verificationText, reason
   const definitionChanged = lockDefinitionChanged(oldLock, parsed, verificationText);
 
   const newLock = buildVerificationLock(root, parsed, verificationText);
+  if (oldLock.lockedAtCommit) newLock.lockedAtCommit = oldLock.lockedAtCommit;
+  if (oldLock.redEvidence) newLock.redEvidence = oldLock.redEvidence;
   const relocks = Array.isArray(oldLock.relocks) ? [...oldLock.relocks] : [];
   relocks.push({
     at: new Date().toISOString(),
@@ -388,14 +393,52 @@ export function relockVerification(root, config, issue, verificationText, reason
   return true;
 }
 
-export function lockVerification(root, config, issue, verificationText, diags) {
+function currentHeadCommit(root) {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+export function recordVerificationRedEvidence(root, commands, config = {}) {
+  const timeout = commandTimeoutMs(config);
+  const recorded = [];
+  let sawFailure = false;
+  for (const command of commands) {
+    const shell = process.platform === "win32" ? "cmd.exe" : "/bin/sh";
+    const args = process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-c", command];
+    const result = spawnSync(shell, args, { cwd: root, encoding: "utf8", maxBuffer: SPAWN_MAX_BUFFER, timeout });
+    const exitCode = result.error?.code === "ETIMEDOUT" ? -1 : (result.status ?? 1);
+    if (exitCode !== 0) {
+      sawFailure = true;
+      recorded.push({
+        command,
+        exitCode,
+        recordedAt: new Date().toISOString(),
+      });
+    }
+  }
+  return { sawFailure, recorded };
+}
+
+export function lockVerification(root, config, issue, verificationText, diags, options = {}) {
   const paths = verificationPaths(config, issue);
   const parsed = validateVerificationMarkdown(verificationText, paths.md, diags, { root });
   if (!parsed) return false;
   if (!validateVerificationFilesExist(root, parsed, paths.md, diags)) return false;
   noteMissingVerificationExecutables(root, parsed.commands, paths.md, diags);
-  if (hasBlockingVerificationError(diags)) return false;
-  const lock = buildVerificationLock(root, parsed, verificationText);
+  let redEvidence;
+  if (options.recordRed && parsed.commands.length) {
+    const red = recordVerificationRedEvidence(root, parsed.commands, config);
+    if (red.recorded.length) {
+      redEvidence = red.recorded;
+      for (const item of red.recorded) {
+        diags.push(diag(paths.md, 1, "VERIF_RED_RECORDED", `Recorded red evidence for command exit ${item.exitCode}: ${item.command}`, { note: true }));
+      }
+    }
+  }
+  if (hasBlockingVerificationError(diags) && !(options.recordRed && redEvidence?.length)) return false;
+  const extras = { lockedAtCommit: currentHeadCommit(root) };
+  if (redEvidence) extras.redEvidence = redEvidence;
+  const lock = buildVerificationLock(root, parsed, verificationText, extras);
   writeVerificationLock(path.join(root, paths.lock), lock);
   diags.push(diag(paths.lock, 1, "VERIF_LOCKED", "Wrote verification-lock.json from verification.md", { note: true }));
   return true;

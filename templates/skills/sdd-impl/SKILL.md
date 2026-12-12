@@ -19,7 +19,7 @@ Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue d
 
 Refer to requirement ids only in test names and comments. Commit the implementation with the proposal Impact type. When the feature name starts with a tracker key, use that key as the commit scope and write the description in `__SDD_LANG__`. Stage the issue directory and the files this implementation changed. Do not use `git add -A` or `git add .`.
 
-Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks traceability ids against tests and locked files, and reports unchecked Manual verification items separately (notes, not failures). Do not check Manual verification automatically.
+Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks requirement ids on **test definition lines** (`it(`, `test(`, `def test_`, and similar — not comment-only references) in locked automated test files when listed, and reports unchecked Manual verification items separately (notes, not failures). Do not check Manual verification automatically.
 
 After you merge or rebase `__SDD_BASE_BRANCH__` (or resolve conflicts) on the feature branch, locked files may change without you editing `verification.md`. Do **not** run `check --stage relock` yourself. Stop, tell the person what changed, and ask them to run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage relock --issue <feature> --reason "<short reason>"` when they accept the new hashes.
 
@@ -29,7 +29,7 @@ If steering does not match the code and the difference is outside this issue, fi
 
 ## Issue feedback (`feedback.md`)
 
-Append to `__SDD_DOCS_DIR__/issues/<current-branch>/feedback.md` (create with `# Feedback` if missing). One entry per event: `## YYYY-MM-DD sdd-impl — <kind>` then a short summary. Commit `feedback.md` on the branch when you append. Do not read `knowledge/lessons/`.
+Follow `issue-feedback.md` in this skills folder. Use kind prefix `sdd-impl` in entry headings.
 
 Record when:
 

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { parseEnforcedByLines, validateEnforcedByTarget } from "./enforced-by.mjs";
 import { diag, fencedLineMask, splitFrontmatter } from "./util.mjs";
 
 export const LESSON_STATUSES = ["candidate", "trial", "effective", "ineffective", "rejected"];
@@ -345,7 +346,8 @@ What went wrong in past work and which policy prevents a repeat.
   map.set(indexRel, `${lines.join("\n")}`);
 }
 
-export function validateLessons(map, docsDir, diags) {
+export function validateLessons(map, docsDir, diags, options = {}) {
+  const root = options.root || "";
   const indexRel = `${docsDir}/lessons/index.md`;
   const slugs = lessonSlugs(map, docsDir);
   const hasLessons = slugs.length > 0 || map.has(indexRel);
@@ -412,6 +414,21 @@ export function validateLessons(map, docsDir, diags) {
       diags.push(diag(rel, 1, "LESSONS_OCCURRENCES", "Occurrences must be a positive integer"));
     } else if (logCount > 0 && Number(occ) < logCount) {
       diags.push(diag(rel, 1, "LESSONS_OCCURRENCES", `Occurrences must be at least the number of Occurrence log entries (${logCount})`));
+    }
+    const trialOrAbove = ["trial", "effective"].includes(status);
+    const enforcedTargets = parseEnforcedByLines(raw);
+    if (target === "config-or-code" && trialOrAbove) {
+      if (!enforcedTargets.length) {
+        diags.push(diag(rel, 1, "KNOWLEDGE_ENFORCED", "Lessons with Target config-or-code and Status trial or effective need at least one - Enforced-by: line"));
+      }
+    }
+    if (root) {
+      const bodyLines = raw.split("\n");
+      for (let lineIndex = 0; lineIndex < bodyLines.length; lineIndex += 1) {
+        const match = /^-\s+Enforced-by:\s*(.+)\s*$/.exec(bodyLines[lineIndex]);
+        if (!match) continue;
+        validateEnforcedByTarget(root, rel, lineIndex + 1, match[1], diags);
+      }
     }
   }
 }

@@ -4,6 +4,15 @@
 
 - **`check --stage relock`:** after merge or rebase, a person can refresh `verification-lock.json` with `check --stage relock --issue <feature> --reason "<why>"`. The command validates `verification.md`, updates content hashes, appends a `relocks` history entry, and does not relax `check --stage impl` tamper detection until relock succeeds. Older locks without `relocks` remain valid.
 
+## 1.4.0
+
+- **`staticRules` (opt-in):** `check --stage impl` scans added lines since the base branch for forbidden substrings or regexes (`STATIC_FORBIDDEN`) with optional `allow` exceptions.
+- **Traceability:** requirement ids must appear on test definition lines when locked test files exist; comment-only references and assertion-less shells emit `TRACEABILITY_COMMENT_ONLY` / `TRACEABILITY_EMPTY_TEST` (notes by default, errors with `traceabilityStrictErrors`). Optional scenario ids `REQ-*#S*` use the same path (`TRACEABILITY_SCENARIO`).
+- **Verification lock:** `check --stage impl --base <ref>` warns on `VERIF_LOCK_REWRITTEN` when the lock or locked paths change after lock in the same branch; `check --stage verify --record-red` stores `redEvidence` in `verification-lock.json`.
+- **`next` command:** one-line phase, skill, and checker command from `status`.
+- **Knowledge:** optional `- Enforced-by:` on ADRs and lessons; `check --scope knowledge` validates targets for `config-or-code` lessons at Status `trial` or `effective`.
+- **Skills / docs:** shared `issue-feedback.md`, optional single commit for req+verify, README updates, skill size regression test.
+
 ## 1.3.2
 
 - **Follow-up fixes:** tilde fence info strings (`~~~js`), `update` without `skillsDir`, `status --issue` validation, `index` / `check --fix` always materialize `lessons/index.md`, lessons index link parsing and `firstSentence` boundaries.

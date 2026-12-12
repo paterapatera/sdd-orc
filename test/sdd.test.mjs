@@ -35,7 +35,7 @@ test("init, update, and migrate install one shared script", () => {
   const created = initRepo(dir, ["--skills-dir", ".agents", "--skills-dir", ".claude", "--lang", "ja", "--runtime", "bun"]);
   assert.equal(created.status, 0, created.stderr + created.stdout);
   const config = JSON.parse(read(dir, "sdd.config.json"));
-  assert.equal(config.version, "1.3.2");
+  assert.equal(config.version, "1.4.0");
   assert.equal(config.formatVersion, 1);
   assert.equal(config.lang, "ja");
   assert.deepEqual(config.skillsDir, [".agents", ".claude"]);
@@ -893,7 +893,7 @@ test("init through close check ships one package version", () => {
   const config = JSON.parse(read(dir, "sdd.config.json"));
   assert.equal(version.status, 0, version.stderr);
   assert.equal(version.stdout.trim(), config.version);
-  assert.equal(config.version, "1.3.2");
+  assert.equal(config.version, "1.4.0");
   assert.match(read(dir, "docs/knowledge/specs/billing/invoice/spec.md"), /REQ-INV-1/);
   assert.doesNotMatch(read(dir, "src/invoice.js"), /-NEW-/);
 });
@@ -1463,8 +1463,9 @@ test("design-free issue fails impl when a new requirement has no test coverage",
   assert.match(missing.stdout, /TRACEABILITY_TEST/);
   fs.mkdirSync(path.join(dir, "test"), { recursive: true });
   fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
-  const covered = sdd(dir, ["check", "--stage", "impl"]);
+  const covered = sdd(dir, ["check", "--stage", "impl", "--format", "json"]);
   assert.equal(covered.status, 0, covered.stdout);
+  assert.match(JSON.stringify(covered.stdout), /TRACEABILITY_COMMENT_ONLY/);
 });
 
 test("VERIF_COMMAND_FAIL hints when a dependency or binary is missing", () => {

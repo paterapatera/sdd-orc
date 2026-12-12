@@ -61,7 +61,7 @@ npx @paterapatera/sdd-orc migrate
 
 ## Script and status
 
-Skills run the bundled checker (`check`, `stamp`, `apply`, `renumber`, `index`, `status`, `fp`, `sync-base`, and related steps) during each phase. You do not need to run those commands yourself in normal work.
+Skills run the bundled checker (`check`, `stamp`, `apply`, `renumber`, `index`, `status`, `next`, `fp`, `sync-base`, and related steps) during each phase. You do not need to run those commands yourself in normal work.
 
 To see the current phase and the next skill for your branch, run:
 
@@ -69,17 +69,30 @@ To see the current phase and the next skill for your branch, run:
 node .agents/skills/sdd-scripts/sdd.mjs status
 ```
 
+For one line with the **next checker command**, use `next` (same `--issue` / branch rules as `status`):
+
+```sh
+node .agents/skills/sdd-scripts/sdd.mjs next
+```
+
 Add `--issue <name>` or `--all` when you want a specific issue or every open issue.
 
 If `/sdd-impl` should run your test suite automatically, set optional `testCommand` in `sdd.config.json`.
+
+Optional opt-in checks in `sdd.config.json`:
+
+- `staticRules` — on `check --stage impl`, scan **added lines** since the base branch for forbidden patterns (for example `.only(`, `@ts-ignore`, `|| true`) and emit `STATIC_FORBIDDEN` with file and line. Use `allow` entries with a reason to exempt a pattern in a file.
+- `traceabilityStrictErrors` — when `true`, comment-only requirement references and empty test shells become errors instead of notes (`TRACEABILITY_COMMENT_ONLY`, `TRACEABILITY_EMPTY_TEST`).
 
 ### Mechanical verification lock
 
 Before implementation, you can **lock** mechanical checks so the implementation agent cannot weaken tests to pass:
 
 1. **`/sdd-verify`** writes `docs/issues/<name>/verification.md` (`# Mechanical verification`, `## Commands`, `## Locked files`, optional `## Manual verification`). Each locked path must already exist (typically **failing** acceptance or regression tests).
-2. Run `check --stage verify` — it writes `verification-lock.json` (content hashes).
-3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands and `testCommand` (when set, skipping commands already listed in `verification.md`), checks requirement ids in **automated test files** (from `design.md` traceability when design exists, otherwise from new requirements in `requirements.md`), and reports unchecked manual verification items.
+2. Run `check --stage verify` — it writes `verification-lock.json` (content hashes). Optional `check --stage verify --record-red` runs Commands once and stores failing exit codes in `redEvidence` when you lock before tests are green.
+3. **`/sdd-impl`** treats `verification.md`, `verification-lock.json`, and locked files as read-only. `check --stage impl` re-hashes locked files, runs locked commands and `testCommand` (when set, skipping commands already listed in `verification.md`), checks requirement ids on **test definition lines** (`it(`, `test(`, `def test_`, and similar) in locked automated test files when listed (from `design.md` traceability when design exists, otherwise from new requirements in `requirements.md`), warns on optional scenario ids such as `REQ-INV-1#S1`, and reports unchecked manual verification items. With `--base <ref>`, it warns when `verification-lock.json` was rewritten multiple times or locked paths changed after the last lock commit (`VERIF_LOCK_REWRITTEN`, note).
+
+You may commit requirements and verification together when both are ready; still run `check --stage verify` before implementation starts.
 
 **CI safety:** `check --stage impl` runs shell commands from `verification.md` and `testCommand`. `verification-lock.json` is stored in the same pull request, so do not run `--stage impl` on untrusted fork pull requests or inside `pull_request_target` workflows that execute the fork’s code with your secrets.
 
