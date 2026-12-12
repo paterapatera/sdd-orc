@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { regenerateLessonsIndex, validateLessons, validateCloseLessons } from "./lessons.mjs";
 import { runSyncBase } from "./sync-base.mjs";
-import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERSION, KINDS, LOCKED_SECTIONS, MANAGED_TYPES, PROVISIONAL_RE, REQUIRED_STEERING, SPEC_H2, SPAWN_MAX_BUFFER, STEERING_H2, TEST_LEVELS, VERIFICATIONS, baseHash, compareTerms, diag, formatDiagnostics, freshIdPattern, isKebabTag, isQuickIssue, joinDoc, kebab, localDate, normalizeForHash, parseListValue, renderFrontmatter, sameAfterApply, shiftHeadings, spawnResultFailureMessage, splitFrontmatter, stripCodeFences, truncateDiagDetail } from "./util.mjs";
+import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERSION, KINDS, LOCKED_SECTIONS, MANAGED_TYPES, PROVISIONAL_RE, REQUIRED_STEERING, SPEC_H2, SPAWN_MAX_BUFFER, STEERING_H2, TEST_LEVELS, VERIFICATIONS, baseHash, commandTimeoutMs, compareTerms, diag, escapeRegExp, formatDiagnostics, freshIdPattern, isKebabTag, isQuickIssue, joinDoc, kebab, localDate, normalizeForHash, parseListValue, renderFrontmatter, sameAfterApply, shiftHeadings, spawnResultFailureMessage, splitFrontmatter, stripCodeFences, truncateDiagDetail } from "./util.mjs";
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
-import { isVerifyStage, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
+import { isMissingDependencyFailure, isVerifyStage, lockedVerificationCommands, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
 const SPEC_FILES = ["spec.md", "interfaces.md", "data.md", "quality.md"];
 const AUTO_TEST_LEVELS = TEST_LEVELS.filter((level) => level !== "Manual");
@@ -55,15 +55,46 @@ export function loadTree(root, docsDir) {
   const visit = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name);
-      if (entry.isDirectory()) visit(abs);
-      else {
-        const buffer = fs.readFileSync(abs);
-        map.set(posixRel(root, abs), buffer.includes(0) ? buffer : buffer.toString("utf8"));
+      let stat;
+      try {
+        stat = fs.lstatSync(abs);
+      } catch {
+        continue;
       }
+      if (stat.isSymbolicLink()) {
+        let target;
+        try {
+          target = fs.statSync(abs);
+        } catch {
+          continue;
+        }
+        if (target.isDirectory()) continue;
+      } else if (stat.isDirectory()) {
+        visit(abs);
+        continue;
+      }
+      const buffer = fs.readFileSync(abs);
+      map.set(posixRel(root, abs), buffer.includes(0) ? buffer : buffer.toString("utf8"));
     }
   };
   visit(base);
   return map;
+}
+
+const ISSUE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+
+export function validateIssueName(root, config, issue) {
+  if (!issue) return null;
+  const issuesRel = `${config.docsDir}/issues/${issue}`;
+  if (!ISSUE_NAME_RE.test(issue) || issue.includes("..") || issue.includes("\\")) {
+    return diag(issuesRel, 1, "USAGE", "Invalid --issue name");
+  }
+  const issueAbs = path.resolve(issueDir(root, config, issue));
+  const issuesRoot = path.resolve(path.join(root, config.docsDir, "issues"));
+  if (issueAbs !== issuesRoot && !issueAbs.startsWith(`${issuesRoot}${path.sep}`)) {
+    return diag(issuesRel, 1, "USAGE", "Invalid --issue path");
+  }
+  return null;
 }
 
 export function writeTree(root, before, after) {
@@ -1375,9 +1406,9 @@ function staticIssueDiags(root, config, issue, stage) {
   if (files.research) validateResearch(files.research, delta, diags, config, issue);
   if (files.verification) {
     if (isVerifyStage(stage)) lockVerification(root, config, issue, files.verification, diags);
-    else validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags);
+    else validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags, { root });
   }
-  if (stage === "impl" || stage === "close") validateVerificationForImpl(root, config, issue, files, diags);
+  if (stage === "impl" || stage === "close") validateVerificationForImpl(root, config, issue, files, diags, { quick, docsOnly });
   if (stage === "close") validateClose(root, config, issue, files, docsOnly, quick, diags);
   if (stage === "impl") validateImpl(root, config, issue, files, diags);
   return { diags, deltas, docsOnly, quick };
@@ -1558,31 +1589,42 @@ function validateDesignMechanical(files, config, issue, diags) {
   }
 }
 
-function traceabilityTestBlob(root, config, files) {
-  const tests = loadTestFileTexts(root, config);
-  let blob = [...tests.values()].join("\n");
+function traceabilityTestBlob(root, config, files, issue) {
+  const texts = new Map(loadTestFileTexts(root, config));
+  const prefer = new Set();
   if (files.verification) {
-    blob = `${blob}\n${files.verification}`;
     const parsed = parseVerificationMarkdown(files.verification);
     for (const rel of parsed.files) {
-      const abs = path.join(root, rel);
-      if (fs.existsSync(abs) && !fs.statSync(abs).isDirectory()) blob = `${blob}\n${fs.readFileSync(abs, "utf8")}`;
+      if (isTestPath(rel)) prefer.add(rel);
     }
   }
-  return blob;
+  const lockPath = verificationPaths(config, issue).lock;
+  const lock = readVerificationLock(path.join(root, lockPath));
+  if (lock?.files && typeof lock.files === "object") {
+    for (const rel of Object.keys(lock.files)) {
+      if (isTestPath(rel)) prefer.add(rel);
+    }
+  }
+  for (const rel of prefer) {
+    const abs = path.join(root, rel);
+    if (!fs.existsSync(abs) || fs.statSync(abs).isDirectory()) continue;
+    const buffer = fs.readFileSync(abs);
+    if (!buffer.includes(0)) texts.set(rel, buffer.toString("utf8"));
+  }
+  return [...texts.values()].join("\n");
 }
 
 function validateAutomatedTraceability(root, config, issue, files, diags) {
   const section = sectionText(files.design, "Requirements Traceability");
   if (/^\s*none\s*$/i.test(section.trim())) return;
   const rows = markdownTable(section);
-  const blob = traceabilityTestBlob(root, config, files);
+  const blob = traceabilityTestBlob(root, config, files, issue);
   for (const row of rows) {
     if (!idNeedsAutomatedTest(row[2] || "")) continue;
     const id = row[0];
-    const pattern = new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+    const pattern = new RegExp(`\\b${escapeRegExp(id)}\\b`);
     if (!pattern.test(blob)) {
-      diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "TRACEABILITY_TEST", `${id} has no reference in automated tests, locked files, or verification.md`));
+      diags.push(diag(`${config.docsDir}/issues/${issue}/design.md`, 1, "TRACEABILITY_TEST", `${id} has no reference in automated test files`));
     }
   }
 }
@@ -1599,12 +1641,12 @@ function newRequirementIdsFromDelta(delta) {
 }
 
 function validateRequirementsOnlyAutomatedTraceability(root, config, issue, files, delta, diags) {
-  const blob = traceabilityTestBlob(root, config, files);
+  const blob = traceabilityTestBlob(root, config, files, issue);
   const reqPath = `${config.docsDir}/issues/${issue}/requirements.md`;
   for (const id of newRequirementIdsFromDelta(delta)) {
-    const pattern = new RegExp(`\\b${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+    const pattern = new RegExp(`\\b${escapeRegExp(id)}\\b`);
     if (!pattern.test(blob)) {
-      diags.push(diag(reqPath, 1, "TRACEABILITY_TEST", `${id} has no reference in automated tests, locked files, or verification.md`));
+      diags.push(diag(reqPath, 1, "TRACEABILITY_TEST", `${id} has no reference in automated test files`));
     }
   }
 }
@@ -1633,14 +1675,6 @@ function indexCommand(config) {
   return `${runtime} ${script} index`;
 }
 
-function ensureLessonsIndexOnClose(root, config) {
-  const docsDir = kdir(config);
-  const indexAbs = path.join(root, docsDir, "lessons", "index.md");
-  if (fs.existsSync(indexAbs)) return;
-  fs.mkdirSync(path.dirname(indexAbs), { recursive: true });
-  fs.writeFileSync(indexAbs, "# Lessons\n\nWhat went wrong in past work and which policy prevents a repeat.\n");
-}
-
 function healStaleIndexes(root, config, tree, notes) {
   const docsDir = kdir(config);
   const fresh = cloneTree(tree);
@@ -1664,16 +1698,19 @@ function healStaleIndexes(root, config, tree, notes) {
   return loadTree(root, docsDir);
 }
 function validateClose(root, config, issue, files, docsOnly, quick, diags) {
-  if (docsOnly) {
-    if (/^- \[ \]\s+Q\d+:/m.test(files.requirements)) diags.push(diag(`${config.docsDir}/issues/${issue}/requirements.md`, 1, "OPEN_QUESTIONS", "Resolve open questions before close"));
-    return;
+  if (files.requirements && /^- \[ \]\s+Q\d+:/m.test(files.requirements)) {
+    diags.push(diag(`${config.docsDir}/issues/${issue}/requirements.md`, 1, "OPEN_QUESTIONS", "Resolve open questions before close"));
   }
-  const manualPath = verificationPaths(config, issue).md;
-  for (const item of parseManualVerificationItems(files.verification)) {
-    if (!item.done) diags.push(diag(manualPath, item.line, "CLOSE_MANUAL", `Manual verification item is unchecked: ${item.text}`));
+  if (!quick) {
+    const manualPath = verificationPaths(config, issue).md;
+    for (const item of parseManualVerificationItems(files.verification)) {
+      if (!item.done) diags.push(diag(manualPath, item.line, "CLOSE_MANUAL", `Manual verification item is unchecked: ${item.text}`));
+    }
   }
-  ensureLessonsIndexOnClose(root, config);
   const knowledge = loadTree(root, kdir(config));
+  if (!knowledge.has(`${kdir(config)}/lessons/index.md`)) {
+    diags.push(diag(`${kdir(config)}/lessons/index.md`, 1, "LESSONS_INDEX", "Run index to create lessons/index.md before close"));
+  }
   validateCloseLessons(config, issue, files, knowledge, diags, kdir(config));
   validateCloseTreeChecks(root, config, issue, diags);
 }
@@ -1713,9 +1750,10 @@ function issueTokens(issue) {
 }
 
 function tokenHits(text, token) {
-  if (token.startsWith("#")) return new RegExp(`(^|[^A-Za-z0-9])${token}([^0-9]|$)`).test(text);
-  if (/^[A-Z]/.test(token)) return new RegExp(`(^|[^A-Z0-9])${token}([^0-9]|$)`).test(text);
-  return new RegExp(`(^|[^a-z0-9-])${token}([^a-z0-9-]|$)`).test(text);
+  const escaped = escapeRegExp(token);
+  if (token.startsWith("#")) return new RegExp(`(^|[^A-Za-z0-9])${escaped}([^0-9]|$)`).test(text);
+  if (/^[A-Z]/.test(token)) return new RegExp(`(^|[^A-Z0-9])${escaped}([^0-9]|$)`).test(text);
+  return new RegExp(`(^|[^a-z0-9-])${escaped}([^a-z0-9-]|$)`).test(text);
 }
 
 function loadCodeFiles(root, config) {
@@ -1747,22 +1785,66 @@ function exitCode(diags) {
   return errors.some((item) => fatal.has(item.rule)) ? 2 : 1;
 }
 
+const ALLOWED_STAGES = new Set(["", "verify", "verification", "impl", "close"]);
+const ALLOWED_SCOPES = new Set(["", "setup", "knowledge"]);
+const ALLOWED_FORMATS = new Set(["text", "json"]);
+const VALUE_FLAGS = new Set(["--issue", "--scope", "--stage", "--format", "--base", "--code"]);
+
+function takeFlagValue(argv, index, flag) {
+  const value = argv[index + 1];
+  if (!value || value.startsWith("--")) return { error: flag, index };
+  return { value, index: index + 1 };
+}
+
 function parseScriptArgs(argv) {
-  const opts = { _: [], issue: "", scope: "", stage: "", format: "text", base: "", codes: [], allowMissing: false, all: false };
+  const opts = { _: [], issue: "", scope: "", stage: "", format: "text", base: "", codes: [], allowMissing: false, all: false, fix: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--issue") opts.issue = argv[++index] || "";
-    else if (arg === "--scope") opts.scope = argv[++index] || "";
-    else if (arg === "--stage") opts.stage = argv[++index] || "";
-    else if (arg === "--format") opts.format = argv[++index] || "text";
-    else if (arg === "--base") opts.base = argv[++index] || "";
-    else if (arg === "--code") opts.codes.push(argv[++index] || "");
-    else if (arg === "--allow-missing") opts.allowMissing = true;
+    if (arg === "--issue") {
+      const taken = takeFlagValue(argv, index, arg);
+      if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
+      opts.issue = taken.value;
+      index = taken.index;
+    } else if (arg === "--scope") {
+      const taken = takeFlagValue(argv, index, arg);
+      if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
+      opts.scope = taken.value;
+      index = taken.index;
+    } else if (arg === "--stage") {
+      const taken = takeFlagValue(argv, index, arg);
+      if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
+      opts.stage = taken.value;
+      index = taken.index;
+    } else if (arg === "--format") {
+      const taken = takeFlagValue(argv, index, arg);
+      if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
+      opts.format = taken.value;
+      index = taken.index;
+    } else if (arg === "--base") {
+      const taken = takeFlagValue(argv, index, arg);
+      if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
+      opts.base = taken.value;
+      index = taken.index;
+    } else if (arg === "--code") {
+      const taken = takeFlagValue(argv, index, arg);
+      if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
+      opts.codes.push(taken.value);
+      index = taken.index;
+    } else if (arg === "--allow-missing") opts.allowMissing = true;
     else if (arg === "--all") opts.all = true;
+    else if (arg === "--fix") opts.fix = true;
     else if (arg.startsWith("--")) opts.unknown = arg;
     else opts._.push(arg);
   }
   return opts;
+}
+
+function validateScriptArgs(opts) {
+  if (opts.usage) return diag("sdd.mjs", 1, "USAGE", opts.usage);
+  if (opts.scope && !ALLOWED_SCOPES.has(opts.scope)) return diag("sdd.mjs", 1, "USAGE", `Unknown --scope ${opts.scope}`);
+  if (opts.stage && !ALLOWED_STAGES.has(opts.stage)) return diag("sdd.mjs", 1, "USAGE", `Unknown --stage ${opts.stage}`);
+  if (opts.format && !ALLOWED_FORMATS.has(opts.format)) return diag("sdd.mjs", 1, "USAGE", `Unknown --format ${opts.format}`);
+  return null;
 }
 
 export function runCommand(start, argv) {
@@ -1775,6 +1857,8 @@ export function runCommand(start, argv) {
   if (!command || opts.unknown || !["check", "stamp", "apply", "renumber", "index", "status", "fp", "sync-base"].includes(command)) {
     return { code: 2, stdout: "Usage: sdd.mjs check|stamp|apply|renumber|index|status|fp|sync-base [options]\n", stderr: "" };
   }
+  const argError = validateScriptArgs(opts);
+  if (argError) return { code: 2, stdout: output([argError], opts.format), stderr: "" };
   const root = findRoot(start);
   if (!root) return { code: 2, stdout: "", stderr: "sdd.config.json:1: USAGE Run this command inside a repository.\n" };
   const config = readConfig(root);
@@ -1830,10 +1914,20 @@ function idNeedsAutomatedTest(levels) {
   return parsed.some((level) => AUTO_TEST_LEVELS.includes(level));
 }
 
-function validateVerificationForImpl(root, config, issue, files, diags) {
+function issueRequiresVerification(config, quick, docsOnly) {
+  if (quick || docsOnly) return false;
+  return config.requireVerification !== false;
+}
+
+function validateVerificationForImpl(root, config, issue, files, diags, { quick, docsOnly }) {
   const paths = verificationPaths(config, issue);
+  const required = issueRequiresVerification(config, quick, docsOnly);
   const hasMd = Boolean(files.verification);
   const hasLock = Boolean(files.verificationLock) || fs.existsSync(path.join(root, paths.lock));
+  if (required && !hasMd && !hasLock) {
+    diags.push(diag(paths.md, 1, "VERIF_MISSING", "Normal issues need verification.md before implementation or close"));
+    return;
+  }
   if (!hasMd && !hasLock) return;
   if (hasMd && !hasLock) {
     diags.push(diag(paths.lock, 1, "VERIF_LOCK_MISSING", "Run check --stage verify after verification.md is final to create verification-lock.json before implementation"));
@@ -1852,25 +1946,44 @@ function validateImpl(root, config, issue, files, diags) {
     if (!item.done) diags.push(diag(manualPath, item.line, "IMPL_HUMAN_PENDING", `Manual verification awaits: ${item.text}`, { note: true }));
   }
   if (isQuickIssue(files)) return;
-  const deltas = [];
-  if (files.requirements) deltas.push(parseDeltaMarkdown(files.requirements, "requirements"));
-  if (files.design) deltas.push(parseDeltaMarkdown(files.design, "design"));
-  const delta = mergeDeltas(deltas);
-  if (files.design) validateAutomatedTraceability(root, config, issue, files, diags);
-  else if (files.requirements) validateRequirementsOnlyAutomatedTraceability(root, config, issue, files, delta, diags);
 }
 
-function runTestCommand(root, config, diags) {
+function verificationCommandSet(root, config, issue, files) {
+  const commands = new Set();
+  if (files.verification) {
+    for (const command of parseVerificationMarkdown(files.verification).commands) {
+      const trimmed = command.trim();
+      if (trimmed) commands.add(trimmed);
+    }
+  }
+  for (const command of lockedVerificationCommands(root, config, issue)) commands.add(command.trim());
+  return commands;
+}
+
+function hasBlockingVerifErrors(diags) {
+  return diags.some((item) => !item.note && item.rule.startsWith("VERIF_"));
+}
+
+function runTestCommand(root, config, diags, options = {}) {
   const command = config.testCommand;
   if (!command || typeof command !== "string" || !command.trim()) return;
+  const trimmed = command.trim();
+  const skip = options.skipCommands instanceof Set ? options.skipCommands : new Set();
+  if (skip.has(trimmed)) return;
   const shell = process.platform === "win32" ? "cmd.exe" : "/bin/sh";
   const args = process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-c", command];
-  const result = spawnSync(shell, args, { cwd: root, encoding: "utf8", maxBuffer: SPAWN_MAX_BUFFER });
+  const result = spawnSync(shell, args, { cwd: root, encoding: "utf8", maxBuffer: SPAWN_MAX_BUFFER, timeout: commandTimeoutMs(config) });
   const failure = spawnResultFailureMessage(result, "testCommand failed");
   if (failure) {
     const rawDetail = `${result.stdout || ""}${result.stderr || ""}`.trim();
     const detail = rawDetail ? truncateDiagDetail(rawDetail) : "";
-    diags.push(diag("sdd.config.json", 1, "IMPL_TEST_COMMAND", failure, detail ? { detail } : {}));
+    let message = failure;
+    if (result.error?.code === "ETIMEDOUT") {
+      message = `testCommand timed out after ${commandTimeoutMs(config)}ms`;
+    } else if ((result.status ?? 1) !== 0 && isMissingDependencyFailure(result.status ?? 1, rawDetail)) {
+      message = `${failure}. A required tool or dependency may be missing; install dependencies (for example npm install) or add the missing command or package to your environment`;
+    }
+    diags.push(diag("sdd.config.json", 1, "IMPL_TEST_COMMAND", message, detail ? { detail } : {}));
   }
 }
 
@@ -1946,6 +2059,8 @@ function runFp(root, config, opts) {
   if (!issue) {
     return { code: 2, stdout: "", stderr: "sdd.mjs fp:1: USAGE Pass --issue <name> or run on a feature branch\n" };
   }
+  const issueError = validateIssueName(root, config, issue);
+  if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
   if (!fs.existsSync(issueDir(root, config, issue))) {
     const diags = [diag(`${config.docsDir}/issues/${issue}`, 1, "ISSUE_NOT_FOUND", "The issue directory does not exist")];
     return { code: 2, stdout: output(diags, opts.format), stderr: "" };
@@ -2010,18 +2125,26 @@ function runCheck(root, config, opts) {
       return { code: exitCode(blocking), stdout: checkOutput(blocking, opts.format, "knowledge"), stderr: "" };
     }
     const healNotes = [];
-    const tree = healStaleIndexes(root, config, loadTree(root, kdir(config)), healNotes);
-    const diags = [...healNotes, ...validateTree(tree, kdir(config), { lang: config.lang || "en", root, stage: opts.stage, config })];
+    const knowledgeTree = opts.fix
+      ? healStaleIndexes(root, config, loadTree(root, kdir(config)), healNotes)
+      : loadTree(root, kdir(config));
+    const diags = [...healNotes, ...validateTree(knowledgeTree, kdir(config), { lang: config.lang || "en", root, stage: opts.stage, config })];
     return { code: exitCode(diags), stdout: checkOutput(diags, opts.format, "knowledge"), stderr: "" };
   }
   const issue = resolveIssue(root, config, opts.issue);
+  if (opts.issue) {
+    const issueError = validateIssueName(root, config, opts.issue);
+    if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
+  }
   const issuePresent = issue && fs.existsSync(issueDir(root, config, issue));
   if (opts.issue && !issuePresent && !opts.allowMissing) {
     const diags = [diag(`${config.docsDir}/issues/${opts.issue}`, 1, "ISSUE_NOT_FOUND", "The issue directory does not exist")];
     return { code: 2, stdout: output(diags, opts.format), stderr: "" };
   }
   const healNotes = [];
-  const tree = healStaleIndexes(root, config, loadTree(root, kdir(config)), healNotes);
+  const tree = opts.fix
+    ? healStaleIndexes(root, config, loadTree(root, kdir(config)), healNotes)
+    : loadTree(root, kdir(config));
   let diags = [...healNotes, ...validateTree(tree, kdir(config), { lang: config.lang || "en", root, stage: opts.stage, config })];
   if (issuePresent) {
     const issueResult = staticIssueDiags(root, config, issue, opts.stage);
@@ -2036,7 +2159,10 @@ function runCheck(root, config, opts) {
     }
   }
   if (opts.stage === "impl" && issuePresent) {
-    runTestCommand(root, config, diags);
+    const issueFiles = readIssue(root, config, issue);
+    if (!hasBlockingVerifErrors(diags)) {
+      runTestCommand(root, config, diags, { skipCommands: verificationCommandSet(root, config, issue, issueFiles) });
+    }
     runLockedVerification(root, config, issue, diags);
   }
   return { code: exitCode(diags), stdout: checkOutput(diags, opts.format, issue && (issuePresent || !opts.allowMissing) ? `issue ${issue}` : "tree"), stderr: "" };
@@ -2048,7 +2174,7 @@ function runLockedVerification(root, config, issue, diags) {
   const lock = readVerificationLock(lockAbs);
   if (!lock || lock.invalid || !Array.isArray(lock.commands) || !lock.commands.length) return;
   if (diags.some((item) => item.rule.startsWith("VERIF_") && !item.note)) return;
-  runVerificationCommands(root, lock.commands, diags);
+  runVerificationCommands(root, lock.commands, diags, config);
 }
 
 function checkOutput(diags, format, scope) {
@@ -2064,6 +2190,10 @@ function checkOutput(diags, format, scope) {
 
 function runStamp(root, config, opts) {
   const issue = resolveIssue(root, config, opts.issue);
+  if (issue) {
+    const issueError = validateIssueName(root, config, issue);
+    if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
+  }
   if (!issue || !fs.existsSync(issueDir(root, config, issue))) {
     const diags = [diag("issues", 1, "ISSUE_NOT_FOUND", "Pass --issue or run stamp on the issue branch")];
     return { code: 2, stdout: output(diags, opts.format), stderr: "" };
@@ -2109,6 +2239,10 @@ function stampText(text, map, docsDir) {
 
 function runApply(root, config, opts) {
   const issue = resolveIssue(root, config, opts.issue);
+  if (issue) {
+    const issueError = validateIssueName(root, config, issue);
+    if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
+  }
   if (!issue || !fs.existsSync(issueDir(root, config, issue))) {
     return { code: 2, stdout: output([diag("issues", 1, "ISSUE_NOT_FOUND", "Pass --issue or run apply on the issue branch")], opts.format), stderr: "" };
   }
@@ -2119,7 +2253,9 @@ function runApply(root, config, opts) {
     || fs.existsSync(path.join(root, paths.lock));
   if (hasVerificationArtifact) {
     const lockDiags = [];
-    validateVerificationForImpl(root, config, issue, files, lockDiags);
+    const quick = isQuickIssue(files);
+    const docsOnly = proposalType(files.proposal) === "docs" && !files.design;
+    validateVerificationForImpl(root, config, issue, files, lockDiags, { quick, docsOnly });
     const blocking = lockDiags.filter((item) => !item.note);
     if (blocking.length) {
       return { code: exitCode(blocking), stdout: output(lockDiags, opts.format), stderr: "" };

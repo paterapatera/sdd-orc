@@ -2,14 +2,19 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { diag, SPAWN_MAX_BUFFER, spawnResultFailureMessage, truncateDiagDetail } from "./util.mjs";
+import { commandTimeoutMs, diag, SPAWN_MAX_BUFFER, spawnResultFailureMessage, truncateDiagDetail } from "./util.mjs";
 
 export const VERIFICATION_LOCK_VERSION = 1;
 export const VERIFICATION_MD = "verification.md";
 export const VERIFICATION_LOCK_JSON = "verification-lock.json";
 
-const CI_GUARD_RE = /\|\|\s*(?:exit\s+0|true)\b|(?:^|[\s;|&(])(?:\$\{CI\}|\$CI\b|STAGING_URL)/;
-const MISSING_DEPENDENCY_RE = /not found|is not recognized|cannot find module|cannot find package|canceled due to missing packages|missing script/i;
+const CI_GUARD_RE = /\|\|\s*(?::|exit\s+0|true)(?:\s|;|$)|(?:^|[\s;|&(])(?:\$\{CI\}|\$CI\b|"\$CI"|\$\{STAGING_URL\}|\$STAGING_URL\b|process\.env\.(?:CI|STAGING_URL))/i;
+const MISSING_DEPENDENCY_RE = /command not found|is not recognized as an internal or external command|enoent|cannot find module|cannot find package|err_module_not_found|modulenotfounderror|canceled due to missing packages|missing script/i;
+
+export function isMissingDependencyFailure(status, detail) {
+  if (status === 127) return true;
+  return MISSING_DEPENDENCY_RE.test(detail);
+}
 
 export function verificationPaths(config, issue) {
   const base = `${config.docsDir}/issues/${issue}`;
@@ -24,7 +29,7 @@ function normalizePath(rel) {
 }
 
 function bulletValue(line) {
-  const match = /^\s*-\s+(.+?)\s*$/.exec(line);
+  const match = /^\s*[-*]\s+(.+?)\s*$/.exec(line);
   if (!match) return "";
   let value = match[1].trim();
   if (value.startsWith("`") && value.endsWith("`")) value = value.slice(1, -1);
@@ -44,7 +49,7 @@ export function parseVerificationMarkdown(text) {
       else section = "";
       continue;
     }
-    if (!section || !/^\s*-\s+/.test(line)) continue;
+    if (!section || !/^\s*[-*]\s+/.test(line)) continue;
     const value = bulletValue(line);
     if (!value) continue;
     if (section === "commands") commands.push(value);
@@ -165,14 +170,38 @@ export function noteMissingVerificationExecutables(root, commands, mdPath, diags
   }
 }
 
-function validateParsedShape(parsed, mdPath, diags) {
-  if (!parsed.commands.length && !parsed.files.length) {
-    diags.push(diag(mdPath, 1, "VERIF_EMPTY", "Mechanical verification needs at least one command or locked file"));
+function pathSegmentsInvalid(rel) {
+  if (!rel) return true;
+  if (path.isAbsolute(rel) || rel.includes("\\")) return true;
+  return rel.split("/").some((segment) => segment === ".." || segment === ".");
+}
+
+function lockedFileInsideRepo(root, rel, mdPath, diags) {
+  if (!fs.existsSync(path.join(root, rel))) return true;
+  let rootReal;
+  let fileReal;
+  try {
+    rootReal = fs.realpathSync(root);
+    fileReal = fs.realpathSync(path.join(root, rel));
+  } catch {
+    return true;
+  }
+  if (fileReal !== rootReal && !fileReal.startsWith(`${rootReal}${path.sep}`)) {
+    diags.push(diag(mdPath, 1, "VERIF_PATH", `Locked file path escapes the repository: ${rel}`));
+    return false;
+  }
+  return true;
+}
+
+function validateParsedShape(parsed, mdPath, diags, verificationText = "") {
+  const manual = verificationText ? manualVerificationDigestTexts(verificationText) : [];
+  if (!parsed.commands.length && !parsed.files.length && !manual.length) {
+    diags.push(diag(mdPath, 1, "VERIF_EMPTY", "Mechanical verification needs at least one command, locked file, or manual verification item"));
     return false;
   }
   const seen = new Set();
   for (const rel of parsed.files) {
-    if (!rel || rel.includes("..") || path.isAbsolute(rel)) {
+    if (!rel || pathSegmentsInvalid(rel)) {
       diags.push(diag(mdPath, 1, "VERIF_PATH", `Locked file path is invalid: ${rel || "(empty)"}`));
       return false;
     }
@@ -182,6 +211,18 @@ function validateParsedShape(parsed, mdPath, diags) {
     }
     seen.add(rel);
   }
+  return true;
+}
+
+function validateParsedShapePaths(root, parsed, mdPath, diags) {
+  let ok = true;
+  for (const rel of parsed.files) {
+    if (!lockedFileInsideRepo(root, rel, mdPath, diags)) ok = false;
+  }
+  return ok;
+}
+
+function validateParsedCommands(parsed, mdPath, diags) {
   for (const command of parsed.commands) {
     if (!command.trim()) {
       diags.push(diag(mdPath, 1, "VERIF_COMMAND", "Empty command in Commands"));
@@ -192,14 +233,20 @@ function validateParsedShape(parsed, mdPath, diags) {
   return true;
 }
 
-export function validateVerificationMarkdown(text, mdPath, diags) {
+export function validateVerificationMarkdown(text, mdPath, diags, options = {}) {
   if (!/^#\s+Mechanical verification\s*$/m.test(text)) {
     diags.push(diag(mdPath, 1, "VERIF_HEADING", "verification.md must start with # Mechanical verification"));
     return null;
   }
   const parsed = parseVerificationMarkdown(text);
-  if (!validateParsedShape(parsed, mdPath, diags)) return null;
+  if (!validateParsedShape(parsed, mdPath, diags, text)) return null;
+  if (options.root && !validateParsedShapePaths(options.root, parsed, mdPath, diags)) return null;
+  if (!validateParsedCommands(parsed, mdPath, diags)) return null;
   return parsed;
+}
+
+function hasBlockingVerificationError(diags) {
+  return diags.some((item) => !item.note && item.rule.startsWith("VERIF_"));
 }
 
 export function validateVerificationLockFile(lock, lockPath, diags) {
@@ -255,10 +302,11 @@ export function isVerifyStage(stage) {
 
 export function lockVerification(root, config, issue, verificationText, diags) {
   const paths = verificationPaths(config, issue);
-  const parsed = validateVerificationMarkdown(verificationText, paths.md, diags);
+  const parsed = validateVerificationMarkdown(verificationText, paths.md, diags, { root });
   if (!parsed) return false;
   if (!validateVerificationFilesExist(root, parsed, paths.md, diags)) return false;
   noteMissingVerificationExecutables(root, parsed.commands, paths.md, diags);
+  if (hasBlockingVerificationError(diags)) return false;
   const lock = buildVerificationLock(root, parsed, verificationText);
   writeVerificationLock(path.join(root, paths.lock), lock);
   diags.push(diag(paths.lock, 1, "VERIF_LOCKED", "Wrote verification-lock.json from verification.md", { note: true }));
@@ -270,8 +318,8 @@ export function validateVerificationLockIntegrity(root, config, issue, verificat
   const lockAbs = path.join(root, paths.lock);
   const lock = readVerificationLock(lockAbs);
   if (!validateVerificationLockFile(lock, paths.lock, diags)) return;
-  const parsed = validateVerificationMarkdown(verificationText, paths.md, diags);
-  if (!parsed) return;
+  const parsed = parseVerificationMarkdown(verificationText);
+  if (!parsed.commands.length && !parsed.files.length && !manualVerificationDigestTexts(verificationText).length) return;
   const digest = verificationDefinitionDigest(parsed, verificationText);
   if (digest !== lock.definitionSha256 && legacyVerificationDefinitionDigest(parsed) !== lock.definitionSha256) {
     diags.push(diag(paths.md, 1, "VERIF_LOCK_DEFINITION", "verification.md changed after lock; re-run /sdd-verify and check --stage verify with human approval"));
@@ -326,28 +374,34 @@ export function refreshVerificationLockHashesAfterRewrite(root, config, issue, r
   return changed;
 }
 
-function missingDependencyHint(status, detail) {
-  if (status === 127) return true;
-  return MISSING_DEPENDENCY_RE.test(detail);
-}
-
-export function runVerificationCommands(root, commands, diags) {
+export function runVerificationCommands(root, commands, diags, config = {}) {
+  const timeout = commandTimeoutMs(config);
   for (const command of commands) {
     const shell = process.platform === "win32" ? "cmd.exe" : "/bin/sh";
     const args = process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-c", command];
-    const result = spawnSync(shell, args, { cwd: root, encoding: "utf8", maxBuffer: SPAWN_MAX_BUFFER });
+    const result = spawnSync(shell, args, { cwd: root, encoding: "utf8", maxBuffer: SPAWN_MAX_BUFFER, timeout });
     const failure = spawnResultFailureMessage(result, "Mechanical verification command failed");
     if (failure) {
       const rawDetail = `${result.stdout || ""}${result.stderr || ""}`.trim();
       const detail = rawDetail ? truncateDiagDetail(rawDetail) : "";
       let message = `${failure}: ${command}`;
-      if ((result.status ?? 1) !== 0 && missingDependencyHint(result.status ?? 1, rawDetail)) {
+      if (result.error?.code === "ETIMEDOUT") {
+        message = `Mechanical verification command timed out after ${timeout}ms: ${command}`;
+      } else if ((result.status ?? 1) !== 0 && isMissingDependencyFailure(result.status ?? 1, rawDetail)) {
         message = `${message}. A required tool or dependency may be missing; install dependencies (for example npm install) or add the missing command or package to your environment`;
       }
       diags.push(diag("verification.md", 1, "VERIF_COMMAND_FAIL", message, detail ? { detail } : {}));
     }
   }
 }
+
+export function lockedVerificationCommands(root, config, issue) {
+  const paths = verificationPaths(config, issue);
+  const lock = readVerificationLock(path.join(root, paths.lock));
+  if (!lock || lock.invalid || !Array.isArray(lock.commands)) return [];
+  return lock.commands.map((command) => command.trim()).filter(Boolean);
+}
+
 
 export function verificationIssueState(files) {
   const hasMd = Boolean(files.verification);

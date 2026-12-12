@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { countDeltaItems, countIssueFunctionPoints, formatFpForPullRequest, formatFpReport, isCountableId, itemId, pointsForId } from "../src/script/fp.mjs";
 import { parseDeltaMarkdown } from "../src/script/delta.mjs";
-import { appendInvoiceTestIds, commitAll, git, initRepo, sdd, tempRepo, writeInvoiceIssue, writeSteering, attachReqProcess } from "./helpers.mjs";
+import { appendInvoiceTestIds, commitAll, git, initRepo, lockIssueVerification, sdd, tempRepo, writeInvoiceIssue, writeSteering, attachReqProcess } from "./helpers.mjs";
 
 test("itemId and pointsForId follow custom NESMA estimated weights", () => {
   assert.equal(itemId("REQ-INV-1: Issue"), "REQ-INV-1");
@@ -693,6 +693,10 @@ none
   commitAll(dir, "docs: retire if proposal");
   assert.equal(sdd(dir, ["stamp", "--issue", "retire-if"]).status, 0);
   assert.equal(sdd(dir, ["check", "--issue", "retire-if"]).status, 0);
+  lockIssueVerification(dir, "retire-if", {
+    commands: ["node -e \"process.exit(0)\""],
+    manual: ["[x] Confirm IF removal"],
+  });
 
   const beforeApply = JSON.parse(sdd(dir, ["fp", "--issue", "retire-if", "--format", "json"]).stdout);
   assert.equal(beforeApply.summary.points.IF_PROVIDED, 4);

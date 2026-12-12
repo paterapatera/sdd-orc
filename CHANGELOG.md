@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2
+
+- **CLI hardening:** validate flag values in `sdd.mjs` and `sdd-orc` CLI, symlink-safe `sdd.mjs` entry, read-only `check` by default (`--fix` or `index` writes stale indexes), `commandTimeoutMs` for verification and `testCommand`, and safer `--issue` / locked-file path handling.
+- **Verification:** skip duplicate `testCommand` entries, do not run commands when `VERIF_*` lock errors exist, broaden CI-bypass detection, manual-only `verification.md`, no lock file on guard errors, tighter missing-dependency hints, and `TRACEABILITY_TEST` only in real test files.
+- **Lessons / YAML:** calendar date checks, `splitFrontmatter` for lesson pages, richer `firstSentence`, and escaped link titles in `lessons/index.md`.
+- **Docs:** CI trust-boundary notes for `check --stage impl` in README EN/JA.
+
 ## 1.3.1
 
 - **`update`:** remove only obsolete `sdd-orc` skills (`OBSOLETE_SKILLS` and `sdd-*` directories not in the current template set). Unrelated user skill directories under `skills/` are left untouched.

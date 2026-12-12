@@ -1,10 +1,17 @@
 import path from "node:path";
-import { diag, fencedLineMask } from "./util.mjs";
+import { diag, fencedLineMask, splitFrontmatter } from "./util.mjs";
 
 export const LESSON_STATUSES = ["candidate", "trial", "effective", "ineffective", "rejected"];
 export const LESSON_TARGETS = ["steering", "config-or-code", "sdd-orc-skill", "team-process"];
 export const LESSON_SECTIONS = ["What happened", "Why", "Policy", "Occurrences", "Occurrence log", "Review closes", "Last reviewed", "Status", "Reason", "Target"];
 const LAST_REVIEWED_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidCalendarDate(value) {
+  if (!LAST_REVIEWED_DATE.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
 export const TRIAL_TO_EFFECTIVE_ISSUE_COUNT = 3;
 
 const OCCURRENCE_LOG_LINE = /^-\s+(\d{4}-\d{2}-\d{2}):\s+(\S(?:.*\S)?)\s*$/;
@@ -69,8 +76,14 @@ function lessonTitle(body) {
 function firstSentence(text) {
   const trimmed = text.replace(/\s+/g, " ").trim();
   if (!trimmed) return "";
-  const cut = trimmed.match(/^[^。．.!?]+[。．.!?]?/);
-  return (cut ? cut[0] : trimmed.slice(0, 120)).trim();
+  for (let index = 0; index < trimmed.length; index += 1) {
+    const ch = trimmed[index];
+    if (!/[。．.!?]/.test(ch)) continue;
+    const before = trimmed.slice(Math.max(0, index - 8), index);
+    if (/\bv\d+$/i.test(before) || /\be\.g$/i.test(before) || /\betc$/i.test(before)) continue;
+    return trimmed.slice(0, index + 1).trim();
+  }
+  return trimmed.length > 120 ? trimmed.slice(0, 120).trim() : trimmed;
 }
 
 function lessonSlugs(map, docsDir) {
@@ -105,6 +118,11 @@ function validateOccurrenceLogSection(rel, text, diags) {
       diags.push(diag(rel, 1, "LESSONS_OCCURRENCE_LOG", "Each Occurrence log line must be - YYYY-MM-DD: <description> (no issue or branch names)"));
       break;
     }
+    const match = OCCURRENCE_LOG_LINE.exec(trimmed);
+    if (match && !isValidCalendarDate(match[1])) {
+      diags.push(diag(rel, 1, "LESSONS_OCCURRENCE_LOG", "Occurrence log dates must be valid YYYY-MM-DD calendar dates"));
+      break;
+    }
   }
 }
 
@@ -114,6 +132,11 @@ function validateReviewClosesSection(rel, text, diags) {
     if (!trimmed) continue;
     if (!REVIEW_CLOSE_LINE.test(trimmed)) {
       diags.push(diag(rel, 1, "LESSONS_REVIEW_CLOSES", "Each Review closes line must be - YYYY-MM-DD (close date when the lesson was reviewed without a new occurrence)"));
+      break;
+    }
+    const match = REVIEW_CLOSE_LINE.exec(trimmed);
+    if (match && !isValidCalendarDate(match[1])) {
+      diags.push(diag(rel, 1, "LESSONS_REVIEW_CLOSES", "Review closes dates must be valid YYYY-MM-DD calendar dates"));
       break;
     }
   }
@@ -128,7 +151,7 @@ export function parseLastReviewedDate(text) {
 function validateLastReviewedSection(rel, text, diags) {
   const trimmed = String(text || "").trim();
   if (!trimmed) return;
-  if (!LAST_REVIEWED_DATE.test(trimmed)) {
+  if (!LAST_REVIEWED_DATE.test(trimmed) || !isValidCalendarDate(trimmed)) {
     diags.push(diag(rel, 1, "LESSONS_LAST_REVIEWED", "Last reviewed must be empty or a single YYYY-MM-DD date"));
   }
 }
@@ -137,7 +160,11 @@ function parseLessonsDisposition(line) {
   const match = LESSONS_LINE.exec(line.trim());
   if (!match) return null;
   const value = match[1].trim();
-  if (value.startsWith("excluded:")) return { type: "excluded", value };
+  if (value.startsWith("excluded:")) {
+    const reason = value.slice("excluded:".length).trim();
+    if (!reason) return { type: "invalid", value };
+    return { type: "excluded", value: reason };
+  }
   if (KEBAB_SLUG.test(value)) return { type: "slug", value };
   return { type: "invalid", value };
 }
@@ -265,14 +292,14 @@ What went wrong in past work and which policy prevents a repeat.
   const entries = [];
   for (const slug of lessonSlugs(map, docsDir)) {
     const rel = `${docsDir}/lessons/${slug}.md`;
-    const body = String(map.get(rel)).replace(/^---[\s\S]*?---\n?/, "");
+    const body = splitFrontmatter(String(map.get(rel))).body;
     const sections = parseSections(body);
     const title = lessonTitle(body) || slug;
     const problem = firstSentence(sections.get("What happened") || "");
     const why = firstSentence(sections.get("Why") || "");
     const policy = firstSentence(sections.get("Policy") || "");
     const summary = [problem, why, policy].filter(Boolean).join(" ");
-    entries.push(`* [${title}](/lessons/${slug}/) - ${summary || title}`);
+    entries.push(`* [${title.replace(/]/g, "\\]")}](/lessons/${slug}/) - ${summary || title}`);
   }
   const lines = header.trimEnd().split("\n");
   if (entries.length) {
@@ -315,7 +342,7 @@ export function validateLessons(map, docsDir, diags) {
   for (const slug of slugs) {
     const rel = `${docsDir}/lessons/${slug}.md`;
     const raw = String(map.get(rel));
-    const body = raw.replace(/^---[\s\S]*?---\n?/, "");
+    const body = splitFrontmatter(raw).body;
     if (!/^# .+/m.test(body)) diags.push(diag(rel, 1, "LESSONS_PAGE", "Lesson page needs an H1 title"));
     const sections = parseSections(body);
     for (const name of LESSON_SECTIONS) {
