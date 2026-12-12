@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.3.2 です。Node.js 18 以降が必要です。
+sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.4.0 です。Node.js 18 以降が必要です。
 
 issue の登録、プルリクエストの作成、`Closes #1` の記述は別のトラッカー連携スキルの範囲です。このパッケージはトラッカーと通信しません。
 
@@ -69,13 +69,13 @@ npx @paterapatera/sdd-orc migrate
 node .agents/skills/sdd-scripts/sdd.mjs status
 ```
 
-特定の issue や、開いている issue すべてを見る場合は `--issue <name>` や `--all` を付けます。設定上のベース以外のブランチにいるときは `--base <ref>` でその ref をベースとして扱えます（`check` のブランチからの issue 自動判定にも同じ）。`sync-base`・`fp`・`renumber` はもともと `--base` で `sdd.config.json` の `baseBranch` をその実行だけ上書きできます。
-
-次に実行する検査コマンドを1行で見るときは `next` を使います。
+次に実行する検査コマンドを1行で見るときは `next` を使います（`status` と同じ `--issue` / ブランチ / `--base` の扱いです）。
 
 ```sh
 node .agents/skills/sdd-scripts/sdd.mjs next
 ```
+
+特定の issue や、開いている issue すべてを見る場合は `--issue <name>` や `--all` を付けます。設定上のベース以外のブランチにいるときは `--base <ref>` でその ref をベースとして扱えます（`check` のブランチからの issue 自動判定にも同じ）。`sync-base`・`fp`・`renumber` はもともと `--base` で `sdd.config.json` の `baseBranch` をその実行だけ上書きできます。
 
 実装の段階でテストを自動実行したい場合だけ、`sdd.config.json` の任意項目 `testCommand` にコマンドを書きます。
 
@@ -96,7 +96,7 @@ node .agents/skills/sdd-scripts/sdd.mjs next
 
 `staticRules.allow` は `{ "pattern": "...", "file": "optional/path", "reason": "why exempt" }` の形で、理由付きの除外を指定します（`reason` 必須）。
 
-ADR や教訓ページでは任意で `- Enforced-by: <パスまたはコマンド>` を書けます。`check --scope knowledge` がパス（リポジトリ相対・存在必須）とコマンド（`package.json` があるとき `npm run <script>` は `scripts` に実在必須）を検証し、欠けると `KNOWLEDGE_ENFORCED` を出します。
+ADR や教訓ページでは任意で `- Enforced-by: <パスまたはコマンド>` を書けます。`check --scope knowledge` がパス（リポジトリ相対・存在必須）とコマンド（`package.json` があるとき `npm run <script>` と `bun run <script>` は `scripts` に実在必須。`npm test` は `test` スクリプト扱い）を検証し、欠けると `KNOWLEDGE_ENFORCED` を出します。
 
 ### 機械的検証のロック
 

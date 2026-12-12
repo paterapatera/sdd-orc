@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.3.2. Node.js 18 or later.
+**sdd-orc** installs agent skills and one checker script so you can run [Specification-Driven Development (SDD)](https://github.com/paterapatera/sdd-orc) in Cursor, Codex, or Claude Code. You invoke skills such as `/sdd-init` and `/sdd-req` in chat; the agent writes Markdown and runs the checker through those skills. Package: `@paterapatera/sdd-orc` 1.4.0. Node.js 18 or later.
 
 Registering tracker issues, opening pull requests, and writing `Closes #1` belong to a separate tracker skill. This package does not talk to a tracker.
 
@@ -94,7 +94,9 @@ Optional checks and paths in `sdd.config.json`:
 | `staticRules` | (unset) | On `check --stage impl`, scan **added lines** since the base for forbidden patterns (`STATIC_FORBIDDEN`). Optional per-rule `hint` text is appended to the diagnostic. Invalid regexes and `allow` rows without a non-empty `reason` emit `STATIC_CONFIG`. The config file itself is never scanned. |
 | `traceabilityStrictErrors` | `false` | When `true`, comment-only requirement references and empty test shells are errors (`TRACEABILITY_COMMENT_ONLY`, `TRACEABILITY_EMPTY_TEST`) |
 
-On ADRs and lesson pages, optional `- Enforced-by: <path-or-command>` ties a policy to automation. `check --scope knowledge` validates paths (repository-relative, must exist) and commands (`npm run <script>` must exist in `package.json` `scripts` when `package.json` is present). Emits `KNOWLEDGE_ENFORCED` when a target is missing.
+`staticRules.allow` uses `{ "pattern": "...", "file": "optional/path", "reason": "why exempt" }` for exemptions (`reason` required).
+
+On ADRs and lesson pages, optional `- Enforced-by: <path-or-command>` ties a policy to automation. `check --scope knowledge` validates paths (repository-relative, must exist) and commands (`npm run <script>` and `bun run <script>` must exist in `package.json` `scripts` when `package.json` is present; `npm test` counts as the `test` script). Emits `KNOWLEDGE_ENFORCED` when a target is missing.
 
 ### Mechanical verification lock
 
