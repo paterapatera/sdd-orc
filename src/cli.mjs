@@ -186,6 +186,12 @@ function copySkills(root, skillsDirs, tokens) {
     fs.mkdirSync(destination, { recursive: true });
     for (const name of names) {
       const from = path.join(source, name);
+      if (!fs.statSync(from).isDirectory()) {
+        let text = fs.readFileSync(from, "utf8");
+        for (const [key, value] of Object.entries(tokens)) text = text.replaceAll(key, value);
+        fs.writeFileSync(path.join(destination, name), text);
+        continue;
+      }
       const to = path.join(destination, name);
       fs.rmSync(to, { recursive: true, force: true });
       fs.mkdirSync(to, { recursive: true });

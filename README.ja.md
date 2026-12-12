@@ -61,7 +61,7 @@ npx @paterapatera/sdd-orc migrate
 
 ## スクリプトと status
 
-`check` や `stamp`、`apply`、`renumber`、`index`、`status`、`fp`、`sync-base` などは、通常の作業では各スキルが自動で実行します。人が手で叩く必要はありません。
+`check` や `stamp`、`apply`、`renumber`、`index`、`status`、`next`、`fp`、`sync-base` などは、通常の作業では各スキルが自動で実行します。人が手で叩く必要はありません。
 
 今のフェーズと、次に使うスキルを確認したいときだけ、次を実行します。
 
@@ -71,19 +71,31 @@ node .agents/skills/sdd-scripts/sdd.mjs status
 
 特定の issue や、開いている issue すべてを見る場合は `--issue <name>` や `--all` を付けます。設定上のベース以外のブランチにいるときは `--base <ref>` でその ref をベースとして扱えます（`check` のブランチからの issue 自動判定にも同じ）。`sync-base`・`fp`・`renumber` はもともと `--base` で `sdd.config.json` の `baseBranch` をその実行だけ上書きできます。
 
+次に実行する検査コマンドを1行で見るときは `next` を使います。
+
+```sh
+node .agents/skills/sdd-scripts/sdd.mjs next
+```
+
 実装の段階でテストを自動実行したい場合だけ、`sdd.config.json` の任意項目 `testCommand` にコマンドを書きます。
+
+任意の `sdd.config.json` 項目として `staticRules`（追加行の禁止パターン、`STATIC_FORBIDDEN`）と `traceabilityStrictErrors`（コメントのみの要件参照をエラー化）があります。
 
 ### 機械的検証のロック
 
 実装の前にテストやコマンドを**固定**し、実装エージェントが検証を弱めて通すのを防げます。
 
 1. **`/sdd-verify`** が `docs/issues/<name>/verification.md` を書きます（`# Mechanical verification`、`## Commands`、`## Locked files`、任意で `## Manual verification`）。ロックするパスは**その時点で存在**している必要があります（通常は**失敗する**受け入れテストや回帰テスト）。
-2. `check --stage verify` で `verification-lock.json`（内容のハッシュ）を生成します。
-3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドと `testCommand`（設定されていれば。`verification.md` と同じコマンドは二重実行しません）を実行し、要件 ID が**自動テストのファイル**に現れることを確認します（`design.md` があるときはトレーサビリティ表から、ないときは `requirements.md` の新規要件から）。手動検証の未チェック項目もここで報告します。
+2. `check --stage verify` で `verification-lock.json`（内容のハッシュ）を生成します。任意で `check --stage verify --record-red` で非ゼロ終了の証拠を `redEvidence` に残せます。
+3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドと `testCommand`（設定されていれば。`verification.md` と同じコマンドは二重実行しません）を実行し、ロックした自動テスト上で要件 ID が**テスト定義行**に現れることを確認します（`design.md` があるときはトレーサビリティ表から、ないときは `requirements.md` の新規要件から）。`--base <ref>` 指定時は lock の書き換えを `VERIF_LOCK_REWRITTEN`（警告）で報告します。手動検証の未チェック項目もここで報告します。
+
+要件と検証を**1コミット**にまとめても構いません。実装開始前に必ず `check --stage verify` を通してください。
 
 **CI の注意:** `check --stage impl` は `verification.md` と `testCommand` のシェルコマンドを実行します。`verification-lock.json` は同じ PR に含まれるため、信頼できない fork の PR や、fork のコードを秘密情報つきで動かす `pull_request_target` ワークフローでは `--stage impl` を走らせないでください。
 
 `verification.md` がない issue ではロックの検査はスキップされます。`/sdd-quick` で回帰テストを足すときも、同じファイルで使えます。
+
+**マージや rebase のあと:** `main` を取り込むと、ロックしたファイルの内容だけが変わることがあります（コンフリクト解消を含む）。そのままでは `check --stage impl` が改ざんとして止まります。実装エージェントではなく**人**が、理由を書いて `check --stage relock --issue <name> --reason "<理由>"` を実行してください。`verification.md` とロックパスを確認し、`verification-lock.json` のハッシュを更新し、理由を `relocks` 履歴に追記します。もともと `relocks` のない古いロックファイルもそのまま読めます。
 
 ## ベースブランチの同期（`sync-base`）
 

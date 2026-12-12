@@ -7,7 +7,7 @@ description: Implement the current SDD issue from requirements, optional design,
 
 Docs directory: `__SDD_DOCS_DIR__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `requirements.md` is missing on a normal issue (quick issues use `/sdd-quick` without requirements).
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue documents plus the current specs and the issue delta together. Do not edit `__SDD_KNOWLEDGE_DIR__/specs/`, `decision/`, or `steering/`. When `verification-lock.json` exists, treat `verification.md`, `verification-lock.json`, and every path under `## Locked files` as **read-only** — do not weaken tests or checks to pass. Revise verification only through `/sdd-verify` with human approval. After a merge or rebase of **`__SDD_BASE_BRANCH__`**, if locked file contents changed, do **not** run `check --stage relock` yourself; ask the person to run it with `--reason` and commit the lock before you continue.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue documents plus the current specs and the issue delta together. Do not edit `__SDD_KNOWLEDGE_DIR__/specs/`, `decision/`, or `steering/`. When `verification-lock.json` exists, treat `verification.md`, `verification-lock.json`, and every path under `## Locked files` as **read-only** — do not weaken tests or checks to pass. Revise verification only through `/sdd-verify` with human approval.
 
 ## Execution
 
@@ -17,13 +17,17 @@ Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue d
 
 Refer to requirement ids only in test names and comments. Commit with the proposal Impact type (tracker key as scope when the feature name has one; description in `__SDD_LANG__`). Stage the issue directory and changed files only — not `git add -A` or `git add .`.
 
-Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>` (locked commands, hashes, traceability; Manual verification is reported as notes only). When it passes, ask whether to continue with **`/sdd-pr`**. Do not run **`/sdd-pr`** unless the user agrees.
+Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks requirement ids on **test definition lines** (`it(`, `test(`, `def test_`, and similar — not comment-only references) in locked automated test files when listed, and reports unchecked Manual verification items separately (notes, not failures). Do not check Manual verification automatically.
+
+After you merge or rebase `__SDD_BASE_BRANCH__` (or resolve conflicts) on the feature branch, locked files may change without you editing `verification.md`. Do **not** run `check --stage relock` yourself. Stop, tell the person what changed, and ask them to run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage relock --issue <feature> --reason "<short reason>"` when they accept the new hashes.
+
+When that check passes, ask whether to continue with **`/sdd-pr`** to print the pull request title and body. Do not run **`/sdd-pr`** unless the user agrees.
 
 If steering does not match the code and the difference is outside this issue, finish the implementation and recommend `/sdd-steering`.
 
 ## Issue feedback (`feedback.md`)
 
-Append to `__SDD_DOCS_DIR__/issues/<current-branch>/feedback.md` (create with `# Feedback` if missing). One entry per event: `## YYYY-MM-DD sdd-impl — <kind>` then a short summary. Commit `feedback.md` on the branch when you append. Do not read `knowledge/lessons/`.
+Follow `issue-feedback.md` in this skills folder. Use kind prefix `sdd-impl` in entry headings.
 
 Record when:
 

@@ -33,12 +33,13 @@ When a person must look before close, add `## Manual verification` with checkbox
 
 ## Lock and commit
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `check --stage verify --issue <feature>` (writes `verification-lock.json`). Re-run both after every edit until they pass.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `check --stage verify --issue <feature>` (writes `verification-lock.json`). Re-run both after every edit until they pass. You may commit together with `/sdd-req` when requirements are in the same commit; still run `check --stage verify` before implementation.
 
 Before handing off to `/sdd-impl`, confirm:
 
-- When `design.md` exists, every non-Manual traceability id appears in locked file content, automated tests, or `verification.md`. Without design, cover new requirement ids in locked files or tests.
-- Locked files exist on disk before verify stage.
-- CI and Staging checks stay in implementation and pull request Post-merge verification, not in locked Local commands here.
+- When `design.md` exists, every non-Manual traceability id appears on an automated **test definition line** inside locked test files (not only in comments). Without design, cover new requirement ids the same way in locked files or tests. Optional scenario ids such as `REQ-INV-1#S1` follow the same rule when written in requirements.
+- Optional red-first evidence: `check --stage verify --record-red` runs Commands once and stores failing exit codes in `verification-lock.json` as `redEvidence` when tests are expected to fail before `/sdd-impl`.
+- Locked files exist on disk before `check --stage verify`.
+- CI and Staging checks belong in implementation and pull request Post-merge verification, not in locked Local commands here.
 
 Commit `verification.md`, `verification-lock.json`, and every path under `## Locked files` as `docs` (explicit `git add` paths — never `git add -A`). Open `__SDD_SCRIPT__` only for diagnostics this skill does not explain.
