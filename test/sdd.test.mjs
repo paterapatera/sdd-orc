@@ -997,6 +997,25 @@ test("check --base develop skips issue auto-detect on develop branch", () => {
   assert.equal(knowledge.status, 0, knowledge.stdout);
 });
 
+test("next --base treats the given ref as the base branch", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  writeInvoiceIssue(dir);
+  commitAll(dir, "docs: proposal");
+  git(["checkout", "-b", "develop"], dir);
+  const onFeatureBranch = sdd(dir, ["next"]);
+  assert.equal(onFeatureBranch.status, 0, onFeatureBranch.stderr + onFeatureBranch.stdout);
+  assert.match(onFeatureBranch.stdout, /--issue develop/);
+  assert.doesNotMatch(onFeatureBranch.stdout, /invoice-reissue/);
+  const resolved = sdd(dir, ["next", "--base", "develop"]);
+  assert.equal(resolved.status, 0, resolved.stderr + resolved.stdout);
+  assert.match(resolved.stdout, /invoice-reissue/);
+  assert.match(resolved.stdout, /check --stage verify --issue invoice-reissue --base develop/);
+  const json = JSON.parse(sdd(dir, ["next", "--base", "develop", "--format", "json"]).stdout);
+  assert.equal(json.issue, "invoice-reissue");
+  assert.match(json.command, /--base develop/);
+});
+
 test("status lists phase and next skill", () => {
   const dir = tempRepo();
   prepare(dir);
