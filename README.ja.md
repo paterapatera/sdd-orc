@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.8 です。Node.js 18 以降が必要です。
+sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.2.9 です。Node.js 18 以降が必要です。
 
 issue の登録、プルリクエストの作成、`Closes #1` の記述は別のトラッカー連携スキルの範囲です。このパッケージはトラッカーと通信しません。
 
@@ -73,15 +73,15 @@ node .agents/skills/sdd-scripts/sdd.mjs status
 
 実装の段階でテストを自動実行したい場合だけ、`sdd.config.json` の任意項目 `testCommand` にコマンドを書きます。
 
-### 機械的検証のロック（任意）
+### 機械的検証のロック
 
 実装の前にテストやコマンドを**固定**し、実装エージェントが検証を弱めて通すのを防げます。
 
 1. **`/sdd-verify`** が `docs/issues/<name>/verification.md` を書きます（`# Mechanical verification`、`## Commands`、`## Locked files`、任意で `## Manual verification`）。ロックするパスは**その時点で存在**している必要があります（通常は**失敗する**受け入れテストや回帰テスト）。
 2. `check --stage verify` で `verification-lock.json`（内容のハッシュ）を生成します。
-3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドを実行し、要件 ID がテストやロックファイルに現れることを確認します（`testCommand` があれば従来どおり実行します）。
+3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドを実行し、`design.md` があるときは要件 ID が自動テスト・ロックファイル・`verification.md` のいずれかに現れることを確認します（`testCommand` があれば従来どおり実行します）。
 
-`verification.md` のない issue は今までと同じ動きです。`/sdd-quick` で回帰テストを足すときも、同じファイルで使えます。
+`verification.md` がない issue ではロックの検査はスキップされます。`/sdd-quick` で回帰テストを足すときも、同じファイルで使えます。
 
 ## ベースブランチの同期（`sync-base`）
 
@@ -146,10 +146,10 @@ issue の delta（`requirements.md` と、あれば `design.md` / `research.md` 
 flowchart TD
   init["/sdd-init"] --> branch["git checkout -b name"]
   branch --> route{変更の種類}
-  route -->|要件や設計を変えない小さな修正| quickPath["/sdd-quick → /sdd-pr → レビュー → /sdd-close"]
+  route -->|仕様や steering を変えない小さな修正| quickPath["/sdd-quick → /sdd-pr → レビュー → /sdd-close"]
   route -->|今ある動きを文書にするだけ| revPath["/sdd-reverse → /sdd-pr → レビュー → /sdd-close"]
   route -->|機能追加や仕様変更| fullPath["/sdd-req … /sdd-pr → レビュー → /sdd-close"]
-  quickPath --> noteQuick["タスクだけ。要件・設計のドキュメントは書かない"]
+  quickPath --> noteQuick["proposal と実装だけ。要件・設計のドキュメントは書かない"]
   revPath --> noteRev["コードに合わせて要件を追加"]
 ```
 
@@ -184,7 +184,7 @@ flowchart LR
 
 ### 小さな変更（quick）
 
-仕様・steering・決定記録を変えずに済む小さな修正です。上と同じ 1・2 のあと、**エージェントチャット**で `/sdd-quick`（タスクだけ）→ `/sdd-pr` → レビュー → `/sdd-close`。仕様や steering の更新が必要ならそこで止まります。
+仕様・steering・決定記録を変えずに済む小さな修正です。上と同じ 1・2 のあと、**エージェントチャット**で `/sdd-quick`（proposal と実装だけ）→ `/sdd-pr` → レビュー → `/sdd-close`。仕様や steering の更新が必要ならそこで止まります。
 
 ### 既存の振る舞いの記録（reverse）
 
@@ -200,7 +200,7 @@ flowchart LR
 
 要点は **すでにある動きを文書に残す**ことで、新機能の追加やバグ修正ではないと伝えることです。init が最大 3 問聞く場合も、同じ目的で答えてください。
 
-init が終わると変更の概要を書き、**コードを変えない文書化**として分類し、次のスキルは **`/sdd-reverse`** と案内します。そのあと **ターミナル** `git checkout -b <name>`、**エージェントチャット** `/sdd-reverse` → `/sdd-pr` → レビュー → `/sdd-close`。設計やタスクのドキュメントは省略されることが多く、close でも検査は走ります。
+init が終わると変更の概要を書き、**コードを変えない文書化**として分類し、次のスキルは **`/sdd-reverse`** と案内します。そのあと **ターミナル** `git checkout -b <name>`、**エージェントチャット** `/sdd-reverse` → `/sdd-pr` → レビュー → `/sdd-close`。設計や検証のドキュメントは省略されることが多く、close でも検査は走ります。
 
 ## GitHub の issue と連携して使う場合
 
@@ -247,7 +247,7 @@ flowchart LR
 | `/sdd-init` | 目的・変更内容・対象外について最大 3 問 |
 | `/sdd-req`、`/sdd-design`、`/sdd-reverse`、`/sdd-fix` | 1 ラウンド最大 5 問。選択肢は `[1]`〜`[5]` のスコア付きで、**5 が最もよい**推奨です（安全さ、適合、工数の順で評価します） |
 | `/sdd-steering` の Resync | `steering/` がすでにあるとき、**`/sdd-steering`** を再実行し、ドキュメントとコードの差分を 1 件ずつ承認・却下・保留します |
-| `/sdd-impl` | タスク一覧の手動確認項目を実施（自動ではチェックしない） |
+| `/sdd-impl` | `verification.md` の `## Manual verification` 項目を実施（自動ではチェックしない） |
 | `/sdd-pr` | PR 用タイトルと本文のコピー（実装後・close 前） |
 | `/sdd-close` | マージ競合の解消。**renumber** がベースブランチと capability **code**（要件 ID の接頭辞）の衝突で止まったときは、提案された新しい code の承認、**教訓の記録の確認**、close が出した **機能ポイント**ブロックを `/sdd-pr` と違うときに貼り替え |
 | `/sdd-lessons` | **リード:** 採用・却下・保留・有効・効かなかったの判断、採用フォローアップの表示（`/sdd-init`、sdd-orc 変更、チームルール — steering は直接編集しない） |
