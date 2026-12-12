@@ -85,6 +85,8 @@ Before implementation, you can **lock** mechanical checks so the implementation 
 
 Lock checks are skipped for issues without `verification.md`. Quick fixes can use the same files when `/sdd-quick` adds a regression test.
 
+**After merge or rebase:** bringing `main` into your branch can change locked file contents (for example when Git resolves conflicts). `check --stage impl` still treats that as tampering until the lock is refreshed. A person (not the implementation agent) runs `check --stage relock --issue <name> --reason "<why>"` with a short reason. The command checks `verification.md` and locked paths, updates content hashes in `verification-lock.json`, and appends the reason to a `relocks` history array. Older lock files without `relocks` still work.
+
 ## Sync base branch (`sync-base`)
 
 Close merges your configured base branch (default `main`) and runs `renumber`, `apply`, and `fp` against the **local** ref of that branch. If teammates merged pull requests, only `origin/main` moves until you fetch — a stale local `main` makes renumber pick colliding ids, merges miss commits, and `fp` base lookups (`git show main:…`) can be wrong.

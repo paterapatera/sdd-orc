@@ -7,7 +7,7 @@ import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERS
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
-import { isMissingDependencyFailure, isVerifyStage, lockedVerificationCommands, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
+import { isMissingDependencyFailure, isRelockStage, isVerifyStage, lockedVerificationCommands, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, relockVerification, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
 const SPEC_FILES = ["spec.md", "interfaces.md", "data.md", "quality.md"];
 const AUTO_TEST_LEVELS = TEST_LEVELS.filter((level) => level !== "Manual");
@@ -1406,7 +1406,7 @@ function staticIssueDiags(root, config, issue, stage) {
   if (files.research) validateResearch(files.research, delta, diags, config, issue);
   if (files.verification) {
     if (isVerifyStage(stage)) lockVerification(root, config, issue, files.verification, diags);
-    else validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags, { root });
+    else if (!isRelockStage(stage)) validateVerificationMarkdown(files.verification, verificationPaths(config, issue).md, diags, { root });
   }
   if (stage === "impl" || stage === "close") validateVerificationForImpl(root, config, issue, files, diags, { quick, docsOnly });
   if (stage === "close") validateClose(root, config, issue, files, docsOnly, quick, diags);
@@ -1787,10 +1787,10 @@ function exitCode(diags) {
   return errors.some((item) => fatal.has(item.rule)) ? 2 : 1;
 }
 
-const ALLOWED_STAGES = new Set(["", "verify", "verification", "impl", "close"]);
+const ALLOWED_STAGES = new Set(["", "verify", "verification", "relock", "impl", "close"]);
 const ALLOWED_SCOPES = new Set(["", "setup", "knowledge"]);
 const ALLOWED_FORMATS = new Set(["text", "json"]);
-const VALUE_FLAGS = new Set(["--issue", "--scope", "--stage", "--format", "--base", "--code"]);
+const VALUE_FLAGS = new Set(["--issue", "--scope", "--stage", "--format", "--base", "--code", "--reason"]);
 
 function takeFlagValue(argv, index, flag) {
   const value = argv[index + 1];
@@ -1799,7 +1799,7 @@ function takeFlagValue(argv, index, flag) {
 }
 
 function parseScriptArgs(argv) {
-  const opts = { _: [], issue: "", scope: "", stage: "", format: "text", base: "", codes: [], allowMissing: false, all: false, fix: false };
+  const opts = { _: [], issue: "", scope: "", stage: "", format: "text", base: "", codes: [], reason: "", allowMissing: false, all: false, fix: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--issue") {
@@ -1831,6 +1831,11 @@ function parseScriptArgs(argv) {
       const taken = takeFlagValue(argv, index, arg);
       if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
       opts.codes.push(taken.value);
+      index = taken.index;
+    } else if (arg === "--reason") {
+      const taken = takeFlagValue(argv, index, arg);
+      if (taken.error) { opts.usage = `Missing value for ${arg}`; break; }
+      opts.reason = taken.value;
       index = taken.index;
     } else if (arg === "--allow-missing") opts.allowMissing = true;
     else if (arg === "--all") opts.all = true;
@@ -2162,6 +2167,14 @@ function runCheck(root, config, opts) {
       diags.push(diag(`${config.docsDir}/issues/${issue}`, 1, "ISSUE_NOT_FOUND", "The branch has no matching issue directory"));
     } else if (opts.stage === "close") {
       validateCloseTreeChecks(root, config, issue, diags);
+    }
+  }
+  if (issuePresent && isRelockStage(opts.stage)) {
+    const issueFiles = readIssue(root, config, issue);
+    if (!issueFiles.verification) {
+      diags.push(diag(verificationPaths(config, issue).md, 1, "VERIF_HEADING", "verification.md is required for check --stage relock"));
+    } else {
+      relockVerification(root, config, issue, issueFiles.verification, opts.reason, diags);
     }
   }
   if (opts.stage === "impl" && issuePresent) {

@@ -1589,3 +1589,90 @@ test("TRACEABILITY_TEST ignores requirement ids only in verification.md prose", 
   const impl = sdd(dir, ["check", "--stage", "impl"]);
   assert.match(impl.stdout, /TRACEABILITY_TEST/);
 });
+
+test("check --stage relock refreshes hashes after locked file changes and impl passes", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\nbefore merge\n");
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""], files: ["test/invoice.test.js"] });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
+  const lockBefore = JSON.parse(read(dir, "docs/issues/invoice-reissue/verification-lock.json"));
+  assert.equal(lockBefore.relocks, undefined);
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\nafter merge\n");
+  const tampered = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.match(tampered.stdout, /VERIF_LOCK_TAMPERED/);
+  const relocked = sdd(dir, ["check", "--stage", "relock", "--issue", "invoice-reissue", "--reason", "Merged main and resolved test conflict", "--format", "json"]);
+  assert.equal(relocked.status, 0, relocked.stdout);
+  const notes = JSON.parse(relocked.stdout).notes.map((item) => item.rule);
+  assert.ok(notes.includes("VERIF_RELOCKED"));
+  assert.ok(notes.includes("VERIF_RELOCK_FILES"));
+  const lockAfter = JSON.parse(read(dir, "docs/issues/invoice-reissue/verification-lock.json"));
+  assert.equal(lockAfter.relocks.length, 1);
+  assert.equal(lockAfter.relocks[0].reason, "Merged main and resolved test conflict");
+  assert.deepEqual(lockAfter.relocks[0].changedFiles, ["test/invoice.test.js"]);
+  assert.equal(lockAfter.relocks[0].definitionChanged, false);
+  assert.notEqual(lockAfter.files["test/invoice.test.js"], lockBefore.files["test/invoice.test.js"]);
+  const impl = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.equal(impl.status, 0, impl.stdout);
+});
+
+test("check --stage relock appends relocks history on each run", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\nv1\n");
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""], files: ["test/invoice.test.js"] });
+  assert.equal(sdd(dir, ["check", "--stage", "verify"]).status, 0);
+  assert.equal(sdd(dir, ["check", "--stage", "relock", "--reason", "first"]).status, 0);
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\nv2\n");
+  assert.equal(sdd(dir, ["check", "--stage", "relock", "--reason", "second"]).status, 0);
+  const lock = JSON.parse(read(dir, "docs/issues/invoice-reissue/verification-lock.json"));
+  assert.equal(lock.relocks.length, 2);
+  assert.equal(lock.relocks[0].reason, "first");
+  assert.equal(lock.relocks[1].reason, "second");
+});
+
+test("check --stage relock rejects missing or blank --reason", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""], files: ["test/invoice.test.js"] });
+  assert.equal(sdd(dir, ["check", "--stage", "verify"]).status, 0);
+  const missing = sdd(dir, ["check", "--stage", "relock", "--issue", "invoice-reissue"]);
+  assert.match(missing.stdout, /VERIF_RELOCK_REASON/);
+  const blank = sdd(dir, ["check", "--stage", "relock", "--issue", "invoice-reissue", "--reason", "   "]);
+  assert.match(blank.stdout, /VERIF_RELOCK_REASON/);
+});
+
+test("check --stage relock requires an existing verification-lock.json", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""] });
+  const noLock = sdd(dir, ["check", "--stage", "relock", "--reason", "missing lock"]);
+  assert.match(noLock.stdout, /VERIF_LOCK_MISSING/);
+});
+
+test("check --stage relock fails when a locked file is missing", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""], files: ["test/invoice.test.js"] });
+  assert.equal(sdd(dir, ["check", "--stage", "verify"]).status, 0);
+  fs.unlinkSync(path.join(dir, "test/invoice.test.js"));
+  const missing = sdd(dir, ["check", "--stage", "relock", "--reason", "should not write"]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /VERIF_FILE_MISSING/);
+});
