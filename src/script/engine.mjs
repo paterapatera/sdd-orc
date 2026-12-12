@@ -1338,10 +1338,15 @@ function setupDiags(root, config) {
   return [];
 }
 
-function resolveIssue(root, config, requested) {
+function effectiveBaseBranch(config, override) {
+  return override || config.baseBranch || "main";
+}
+
+function resolveIssue(root, config, requested, baseBranch) {
   if (requested) return requested;
+  const base = effectiveBaseBranch(config, baseBranch);
   const branch = branchName(root);
-  if (!branch || branch === config.baseBranch) return "";
+  if (!branch || branch === base) return "";
   return branch;
 }
 
@@ -2057,7 +2062,7 @@ function listIssues(root, config) {
 function runFp(root, config, opts) {
   const configDiags = setupDiags(root, config).filter((item) => item.rule !== "SETUP_STEERING_MISSING");
   if (configDiags.length) return { code: exitCode(configDiags), stdout: output(configDiags, opts.format), stderr: "" };
-  const issue = resolveIssue(root, config, opts.issue);
+  const issue = resolveIssue(root, config, opts.issue, opts.base);
   if (!issue) {
     return { code: 2, stdout: "", stderr: "sdd.mjs fp:1: USAGE Pass --issue <name> or run on a feature branch\n" };
   }
@@ -2098,10 +2103,11 @@ function runStatus(root, config, opts) {
     if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
   }
   const branch = branchName(root);
+  const base = effectiveBaseBranch(config, opts.base);
   let issues = [];
   if (opts.issue) issues = [opts.issue];
   else if (opts.all) issues = listIssues(root, config);
-  else if (branch && branch !== config.baseBranch) issues = [branch];
+  else if (branch && branch !== base) issues = [branch];
   else issues = listIssues(root, config);
   const rows = issues.map((issue) => issueStatus(root, config, issue));
   if (opts.format === "json") return { code: 0, stdout: `${JSON.stringify({ branch, issues: rows }, null, 2)}\n`, stderr: "" };
@@ -2137,7 +2143,7 @@ function runCheck(root, config, opts) {
     const diags = [...healNotes, ...validateTree(knowledgeTree, kdir(config), { lang: config.lang || "en", root, stage: opts.stage, config })];
     return { code: exitCode(diags), stdout: checkOutput(diags, opts.format, "knowledge"), stderr: "" };
   }
-  const issue = resolveIssue(root, config, opts.issue);
+  const issue = resolveIssue(root, config, opts.issue, opts.base);
   if (opts.issue) {
     const issueError = validateIssueName(root, config, opts.issue);
     if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
@@ -2195,7 +2201,7 @@ function checkOutput(diags, format, scope) {
 }
 
 function runStamp(root, config, opts) {
-  const issue = resolveIssue(root, config, opts.issue);
+  const issue = resolveIssue(root, config, opts.issue, opts.base);
   if (issue) {
     const issueError = validateIssueName(root, config, issue);
     if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };
@@ -2244,7 +2250,7 @@ function stampText(text, map, docsDir) {
 }
 
 function runApply(root, config, opts) {
-  const issue = resolveIssue(root, config, opts.issue);
+  const issue = resolveIssue(root, config, opts.issue, opts.base);
   if (issue) {
     const issueError = validateIssueName(root, config, issue);
     if (issueError) return { code: 2, stdout: output([issueError], opts.format), stderr: "" };

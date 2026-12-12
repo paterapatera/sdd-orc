@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Git flow docs:** merge-base conflict steps, post-merge branch deletion, and human-only `check --stage relock` during review/close (skills and README EN/JA).
+- **Skills:** streamline `/sdd-verify` and `/sdd-impl`; `/sdd-task` remains removed (verify replaced task).
+- **CLI:** `check` and `status` accept `--base <ref>` for issue auto-detection and feature-branch handling (`sync-base`, `fp`, `renumber` unchanged).
+
 ## 1.3.2
 
 - **Follow-up fixes:** tilde fence info strings (`~~~js`), `update` without `skillsDir`, `status --issue` validation, `index` / `check --fix` always materialize `lessons/index.md`, lessons index link parsing and `firstSentence` boundaries.

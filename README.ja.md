@@ -69,7 +69,7 @@ npx @paterapatera/sdd-orc migrate
 node .agents/skills/sdd-scripts/sdd.mjs status
 ```
 
-特定の issue や、開いている issue すべてを見る場合は `--issue <name>` や `--all` を付けます。
+特定の issue や、開いている issue すべてを見る場合は `--issue <name>` や `--all` を付けます。設定上のベース以外のブランチにいるときは `--base <ref>` でその ref をベースとして扱えます（`check` のブランチからの issue 自動判定にも同じ）。`sync-base`・`fp`・`renumber` はもともと `--base` で `sdd.config.json` の `baseBranch` をその実行だけ上書きできます。
 
 実装の段階でテストを自動実行したい場合だけ、`sdd.config.json` の任意項目 `testCommand` にコマンドを書きます。
 
@@ -183,6 +183,10 @@ flowchart LR
 3. **エージェントチャット:** `/sdd-req` → `/sdd-verify` → `/sdd-impl`（必要なら verify の前に `/sdd-design`）。各スキルの指示どおりコミットする。ずれたら `/sdd-fix` してから続ける。
 4. **エージェントチャット:** `/sdd-pr` で `sync-base` のあと PR 用のタイトルと本文（機能ポイント含む）を表示する。**人が** PR を開きレビューする。指摘は issue フォルダが残っているうちに `/sdd-fix` で直す。レビュー中に **`/sdd-fix`** したりベースをマージしたら、**`/sdd-pr`** をやり直し、PR 本文の **機能ポイント**節を更新する。
 5. **エージェントチャット:** 承認後 `/sdd-close` で `sync-base`、ベースのマージ、恒久ドキュメント更新、**`/sdd-pr` と違うときに PR 本文へ貼るための現在の機能ポイント**節の表示、issue フォルダ削除、コミット。**ターミナル:** close コミットを**同じ** PR に push し、人がマージする。close 後の再レビューは不要です — close は delta を恒久ドキュメントに載せ、id を振り直し、issue フォルダを消すだけで、CI の `check` が結果を見ます。**close のあと**の変更は新しい issue です。
+
+PR **マージ後**、不要になった作業ブランチは削除して構いません。ベースブランチに checkout し、ローカルで `git branch -d <name>`、リモートに残っていれば `git push <remote> --delete <name>` です。
+
+レビュー中や close 中にベースを feature にマージしてコンフリクトを直すと、ロック済みテストが変わることがあります。実装エージェントが `verification-lock.json` を勝手に更新してはいけません。人が `check --stage relock --issue <name> --reason "<理由>"` を実行してロックをコミットします（`/sdd-pr`・`/sdd-impl` スキル参照）。
 
 ### 小さな変更（quick）
 

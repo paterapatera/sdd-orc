@@ -69,7 +69,7 @@ To see the current phase and the next skill for your branch, run:
 node .agents/skills/sdd-scripts/sdd.mjs status
 ```
 
-Add `--issue <name>` or `--all` when you want a specific issue or every open issue.
+Add `--issue <name>` or `--all` when you want a specific issue or every open issue. On a branch that is not your configured base, pass `--base <ref>` to treat that ref as the base for this run (same flag on `check` when auto-detecting the issue from the branch name). `sync-base`, `fp`, and `renumber` already accept `--base` to override `sdd.config.json` `baseBranch` for that invocation.
 
 If `/sdd-impl` should run your test suite automatically, set optional `testCommand` in `sdd.config.json`.
 
@@ -183,6 +183,10 @@ Steps (**agent chat** unless noted):
 3. **Agent chat:** `/sdd-req` → `/sdd-verify` → `/sdd-impl` (add `/sdd-design` before verify when needed); commit docs as each skill says. If docs or code drift, `/sdd-fix` then continue.
 4. **Agent chat:** `/sdd-pr` runs `sync-base`, then prints pull request title and body (including function points). **You** open the pull request and get review. Fix review findings with `/sdd-fix` on the same branch while the issue directory still exists. If you **`/sdd-fix`** or merge the base during review, rerun **`/sdd-pr`** and update the **Function points** section in the pull request body.
 5. **Agent chat:** After approval, `/sdd-close` runs `sync-base`, merges the base branch, updates permanent docs, prints the current **Function points** section for you to paste into the pull request body if it differs from `/sdd-pr`, removes the issue folder, and commits. **Terminal:** push the close commit to the **same** pull request; a human merges. You do not need a full re-review after close — close only lands the delta in permanent docs, renumbers ids, and deletes the issue directory; CI `check` covers the result. **After close**, further changes are a new issue.
+
+After the pull request is **merged**, delete the feature branch when you no longer need it: check out the base branch, `git branch -d <name>` locally, and `git push <remote> --delete <name>` on the remote if it still exists.
+
+During review or close, when you merge the base branch into the feature branch to resolve conflicts, locked test files may change. The implementation agent must not update `verification-lock.json` by itself; a person runs `check --stage relock --issue <name> --reason "<why>"` and commits the lock (see `/sdd-pr` and `/sdd-impl` skills).
 
 ### Quick (small change)
 

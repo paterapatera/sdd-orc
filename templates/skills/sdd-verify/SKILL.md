@@ -31,14 +31,14 @@ When a person must look before close, add `## Manual verification` with checkbox
 - [ ] Issue an invoice on screen and confirm the number
 ```
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage verify --issue <feature>`. The verify-stage check writes `verification-lock.json` (content hashes). Commit `verification.md`, `verification-lock.json`, and every path listed under `## Locked files` (stage each path explicitly — never `git add -A` or `git add .`) together as `docs`. Do not open `__SDD_SCRIPT__` before the first check, and afterwards open it only for a report this skill does not explain.
+## Lock and commit
 
-## Review
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `check --stage verify --issue <feature>` (writes `verification-lock.json`). Re-run both after every edit until they pass.
 
-Before handing off to `/sdd-impl`, reread `verification.md` against this list yourself. Fix each failure. Human Manual verification and the person's `manual ok` commit stay required; do not auto-check those steps.
+Before handing off to `/sdd-impl`, confirm:
 
-- When `design.md` exists, every non-Manual traceability id appears in locked file content, automated tests, or `verification.md`. Without design, cover new requirement ids in locked files or tests as appropriate.
-- Locked files exist on disk before `check --stage verify`.
-- CI and Staging checks belong in implementation and pull request Post-merge verification, not in locked Local commands here.
+- When `design.md` exists, every non-Manual traceability id appears in locked file content, automated tests, or `verification.md`. Without design, cover new requirement ids in locked files or tests.
+- Locked files exist on disk before verify stage.
+- CI and Staging checks stay in implementation and pull request Post-merge verification, not in locked Local commands here.
 
-Run `check --issue <feature>` and `check --stage verify` after every edit, then commit the issue directory's `verification.md` and `verification-lock.json` plus any locked test files you created or updated outside that directory (explicit `git add` paths only).
+Commit `verification.md`, `verification-lock.json`, and every path under `## Locked files` as `docs` (explicit `git add` paths — never `git add -A`). Open `__SDD_SCRIPT__` only for diagnostics this skill does not explain.

@@ -13,6 +13,12 @@ Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read-only for pe
 
 Run after implementation while the issue directory still exists. The user opens the pull request from your output, gets review, applies further fixes with `/sdd-fix` on the same branch, then runs `/sdd-close` after approval. If you run **`/sdd-fix`** or merge **`__SDD_BASE_BRANCH__`** during review, run **`/sdd-pr`** again and update the **Function points** section in the pull request body.
 
+## Merging the base during review
+
+When the person brings **`__SDD_BASE_BRANCH__`** into the feature branch (merge or rebase) to fix conflicts or stay current, resolve conflicts on the branch, then run step 2 below. If any path in `verification-lock.json` **`## Locked files`** changed, the implementation agent must **not** relock by itself. Stop and tell the person to run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage relock --issue <feature> --reason "<short reason>"` (for example merge conflict on locked tests), commit the updated lock, then continue **`/sdd-pr`** or **`/sdd-fix`**.
+
+Use **`sync-base --base <ref>`** and **`fp --issue <feature> --base <ref>`** only when you must compare against a ref other than **`__SDD_BASE_BRANCH__`** for this run. Default steps use the configured base branch.
+
 ## Steps
 
 1. Run `__SDD_RUNTIME__ __SDD_SCRIPT__ sync-base`. It fetches `__SDD_BASE_BRANCH__` from the remote and fast-forwards the local base ref without checking out that branch. Stop on failure (offline fetch, local base ahead/diverged from the remote, or the base branch checked out in any worktree).
