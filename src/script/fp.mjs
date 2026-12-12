@@ -1,6 +1,6 @@
 import { headingNodes, parseDeltaMarkdown, mergeDeltas } from "./delta.mjs";
 import { collectProcessGroups, PROCESS_POINTS } from "./process.mjs";
-import { splitFrontmatter } from "./util.mjs";
+import { isQuickIssue, splitFrontmatter } from "./util.mjs";
 
 /** Custom metric: NESMA estimated weights per elementary process; not IFPUG/NESMA-certified. */
 export const FP_METRIC_LABEL = "sdd-orc custom (NESMA estimated, per process)";
@@ -201,7 +201,7 @@ export function buildFpSummary(items, grouped = null) {
 }
 
 export function countIssueFunctionPoints(issueFiles, ctx = null) {
-  const quick = !issueFiles.requirements && !issueFiles.design && Boolean(issueFiles.proposal);
+  const quick = isQuickIssue(issueFiles);
   if (quick || !issueFiles.requirements) {
     return {
       skipped: true,

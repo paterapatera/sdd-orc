@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1
+
+- **`update`:** remove only obsolete `sdd-orc` skills (`OBSOLETE_SKILLS` and `sdd-*` directories not in the current template set). Unrelated user skill directories under `skills/` are left untouched.
+- **`status` / `check`:** quick-issue detection requires Impact Capabilities, Steering, and Decisions all `none`, so normal proposal-only issues guide to `/sdd-req` and docs-only reverse issues still reach `/sdd-reverse`.
+- **Verification commands:** `spawnSync` uses a 50MB `maxBuffer` so verbose exit-0 test output no longer fails with `ENOBUFS`; diagnostics report spawn `error` / `signal` and truncate huge command output.
+- **`sdd-verify` skill:** commit instructions include locked test files outside the issue directory (explicit paths, not `git add -A`).
+- **`sync-base`:** missing `sdd.config.json` returns `SETUP_CONFIG_MISSING` instead of throwing.
+- **Delta / feedback parsing:** `#` and `##` lines inside fenced code blocks are ignored when splitting sections.
+
 ## 1.3.0
 
 - **`apply` + verification lock:** `apply` refuses to run when verification lock integrity fails (tampered locked files, missing lock, and similar). When the lock is valid and `apply` rewrites provisional requirement IDs inside locked files, `verification-lock.json` content hashes for those rewritten files are refreshed so `check --stage close` no longer fails with `VERIF_LOCK_TAMPERED` for expected ID renumbering.

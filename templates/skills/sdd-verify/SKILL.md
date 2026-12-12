@@ -31,7 +31,7 @@ When a person must look before close, add `## Manual verification` with checkbox
 - [ ] Issue an invoice on screen and confirm the number
 ```
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage verify --issue <feature>`. The verify-stage check writes `verification-lock.json` (content hashes). Commit `verification.md` and `verification-lock.json` together as `docs`. Do not open `__SDD_SCRIPT__` before the first check, and afterwards open it only for a report this skill does not explain.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --issue <feature>`, then `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage verify --issue <feature>`. The verify-stage check writes `verification-lock.json` (content hashes). Commit `verification.md`, `verification-lock.json`, and every path listed under `## Locked files` (stage each path explicitly — never `git add -A` or `git add .`) together as `docs`. Do not open `__SDD_SCRIPT__` before the first check, and afterwards open it only for a report this skill does not explain.
 
 ## Review
 
@@ -41,4 +41,4 @@ Before handing off to `/sdd-impl`, reread `verification.md` against this list yo
 - Locked files exist on disk before `check --stage verify`.
 - CI and Staging checks belong in implementation and pull request Post-merge verification, not in locked Local commands here.
 
-Run `check --issue <feature>` and `check --stage verify` after every edit, then commit only this issue directory as `docs`.
+Run `check --issue <feature>` and `check --stage verify` after every edit, then commit the issue directory's `verification.md` and `verification-lock.json` plus any locked test files you created or updated outside that directory (explicit `git add` paths only).

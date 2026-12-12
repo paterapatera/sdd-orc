@@ -156,6 +156,57 @@ export function stripCodeFences(text) {
   return text.replace(/```[\s\S]*?```/g, "");
 }
 
+/** Per-line mask: true when the line is inside a fenced ``` or ~~~ block. */
+export function fencedLineMask(lines) {
+  const inside = new Array(lines.length).fill(false);
+  let inFence = false;
+  let fenceChar = "";
+  for (let index = 0; index < lines.length; index += 1) {
+    const trimmed = lines[index].trim();
+    if (inFence) {
+      inside[index] = true;
+      const close = fenceChar === "`" ? /^`{3,}\s*$/.test(trimmed) : /^~{3,}\s*$/.test(trimmed);
+      if (close) inFence = false;
+      continue;
+    }
+    const open = /^(`{3,}|~{3,})/.exec(trimmed);
+    if (open) {
+      fenceChar = open[1][0];
+      inFence = true;
+      inside[index] = true;
+    }
+  }
+  return inside;
+}
+
+export function proposalQuick(proposal) {
+  const caps = /^-\s+Capabilities:\s*(.+)$/m.exec(proposal)?.[1]?.trim();
+  const steering = /^-\s+Steering:\s*(.+)$/m.exec(proposal)?.[1]?.trim();
+  const decisions = /^-\s+Decisions:\s*(.+)$/m.exec(proposal)?.[1]?.trim();
+  return caps === "none" && steering === "none" && decisions === "none";
+}
+
+export function isQuickIssue(files) {
+  return !files.requirements && !files.design && Boolean(files.proposal) && proposalQuick(files.proposal);
+}
+
+export const SPAWN_MAX_BUFFER = 50 * 1024 * 1024;
+const DIAG_DETAIL_MAX_CHARS = 32 * 1024;
+
+export function truncateDiagDetail(text) {
+  const raw = String(text || "");
+  if (raw.length <= DIAG_DETAIL_MAX_CHARS) return raw;
+  const note = `…(output truncated, showing last ${DIAG_DETAIL_MAX_CHARS} characters)\n`;
+  return note + raw.slice(-DIAG_DETAIL_MAX_CHARS);
+}
+
+export function spawnResultFailureMessage(result, label) {
+  if (result.error) return `${label}: ${result.error.code || "error"} ${result.error.message}`;
+  if (result.signal) return `${label}: terminated by signal ${result.signal}`;
+  if ((result.status ?? 1) !== 0) return `${label}: exit ${result.status ?? 1}`;
+  return "";
+}
+
 const META_KEYS = new Set(["base", "change", "reason", "after", "rationale", "title", "description", "tags", "code", "compatibility", "slug"]);
 
 export function parseMeta(block) {

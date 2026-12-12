@@ -319,7 +319,17 @@ When c, the system SHALL c.
 });
 
 test("quick issue and missing requirements are not counted", () => {
-  const quick = countIssueFunctionPoints({ requirements: "", design: "", proposal: "# Quick\n" });
+  const quick = countIssueFunctionPoints({
+    requirements: "",
+    design: "",
+    proposal: `# Quick
+
+## Impact
+- Capabilities: none
+- Steering: none
+- Decisions: none
+`,
+  });
   assert.equal(quick.skipped, true);
   assert.equal(quick.reason, "quick_issue");
   assert.equal(quick.total, 0);

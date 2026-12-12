@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { diag } from "./util.mjs";
+import { diag, SPAWN_MAX_BUFFER, spawnResultFailureMessage, truncateDiagDetail } from "./util.mjs";
 
 export const VERIFICATION_LOCK_VERSION = 1;
 export const VERIFICATION_MD = "verification.md";
@@ -335,11 +335,13 @@ export function runVerificationCommands(root, commands, diags) {
   for (const command of commands) {
     const shell = process.platform === "win32" ? "cmd.exe" : "/bin/sh";
     const args = process.platform === "win32" ? ["/d", "/s", "/c", command] : ["-c", command];
-    const result = spawnSync(shell, args, { cwd: root, encoding: "utf8" });
-    if ((result.status ?? 1) !== 0) {
-      const detail = `${result.stdout || ""}${result.stderr || ""}`.trim();
-      let message = `Mechanical verification command failed with exit ${result.status ?? 1}: ${command}`;
-      if (missingDependencyHint(result.status ?? 1, detail)) {
+    const result = spawnSync(shell, args, { cwd: root, encoding: "utf8", maxBuffer: SPAWN_MAX_BUFFER });
+    const failure = spawnResultFailureMessage(result, "Mechanical verification command failed");
+    if (failure) {
+      const rawDetail = `${result.stdout || ""}${result.stderr || ""}`.trim();
+      const detail = rawDetail ? truncateDiagDetail(rawDetail) : "";
+      let message = `${failure}: ${command}`;
+      if ((result.status ?? 1) !== 0 && missingDependencyHint(result.status ?? 1, rawDetail)) {
         message = `${message}. A required tool or dependency may be missing; install dependencies (for example npm install) or add the missing command or package to your environment`;
       }
       diags.push(diag("verification.md", 1, "VERIF_COMMAND_FAIL", message, detail ? { detail } : {}));
