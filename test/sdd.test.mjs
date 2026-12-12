@@ -35,7 +35,7 @@ test("init, update, and migrate install one shared script", () => {
   const created = initRepo(dir, ["--skills-dir", ".agents", "--skills-dir", ".claude", "--lang", "ja", "--runtime", "bun"]);
   assert.equal(created.status, 0, created.stderr + created.stdout);
   const config = JSON.parse(read(dir, "sdd.config.json"));
-  assert.equal(config.version, "1.3.1");
+  assert.equal(config.version, "1.3.2");
   assert.equal(config.formatVersion, 1);
   assert.equal(config.lang, "ja");
   assert.deepEqual(config.skillsDir, [".agents", ".claude"]);
@@ -126,6 +126,11 @@ test("apply adds one invoice requirement and replaces provisional ids", () => {
   prepare(dir);
   writeInvoiceIssue(dir);
   commitAll(dir, "docs: proposal");
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    manual: ["[x] Confirm invoice on screen"],
+  });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
   const applied = sdd(dir, ["apply", "--issue", "invoice-reissue"]);
   assert.equal(applied.status, 0, applied.stdout);
   const spec = read(dir, "docs/knowledge/specs/billing/invoice/spec.md");
@@ -703,6 +708,7 @@ test("issue checks cover traceability, research, ears, and close", () => {
     commands: ["node -e \"process.exit(0)\""],
     manual: ["[ ] Screen check"],
   });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
   const close = sdd(dir, ["check", "--stage", "close", "--issue", "invoice-reissue"]);
   assert.match(close.stdout, /CLOSE_MANUAL/);
   fs.writeFileSync(path.join(dir, "docs/issues/invoice-reissue/requirements.md"), read(dir, "docs/issues/invoice-reissue/requirements.md").replace("SHALL", "should"));
@@ -873,7 +879,12 @@ test("init through close check ships one package version", () => {
   prepare(dir);
   git(["checkout", "-b", "invoice-reissue"], dir);
   writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    manual: ["[x] Confirm invoice on screen"],
+  });
   commitAll(dir, "docs: proposal");
+  assert.equal(sdd(dir, ["check", "--stage", "verify"]).status, 0);
   const applied = sdd(dir, ["apply"]);
   assert.equal(applied.status, 0, applied.stdout);
   const closed = sdd(dir, ["check", "--stage", "close"]);
@@ -882,7 +893,7 @@ test("init through close check ships one package version", () => {
   const config = JSON.parse(read(dir, "sdd.config.json"));
   assert.equal(version.status, 0, version.stderr);
   assert.equal(version.stdout.trim(), config.version);
-  assert.equal(config.version, "1.3.1");
+  assert.equal(config.version, "1.3.2");
   assert.match(read(dir, "docs/knowledge/specs/billing/invoice/spec.md"), /REQ-INV-1/);
   assert.doesNotMatch(read(dir, "src/invoice.js"), /-NEW-/);
 });
@@ -923,6 +934,8 @@ test("check --stage impl reads untracked test files without git add", () => {
   prepare(dir);
   git(["checkout", "-b", "invoice-reissue"], dir);
   writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""] });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
   commitAll(dir, "docs: proposal");
   fs.mkdirSync(path.join(dir, "test"), { recursive: true });
   fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
@@ -935,6 +948,29 @@ test("check --stage impl reads untracked test files without git add", () => {
   fs.unlinkSync(path.join(dir, "test/invoice.test.js"));
   const ignored = sdd(dir, ["check", "--stage", "impl"]);
   assert.match(ignored.stdout, /TRACEABILITY_TEST/);
+});
+
+test("status rejects invalid --issue names with USAGE", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  const traversal = sdd(dir, ["status", "--issue", ".."]);
+  assert.equal(traversal.status, 2);
+  assert.match(traversal.stdout, /USAGE/);
+  const regexp = sdd(dir, ["status", "--issue", "fix(a"]);
+  assert.equal(regexp.status, 2);
+  assert.match(regexp.stdout, /USAGE/);
+});
+
+test("update succeeds when sdd.config.json omits skillsDir", () => {
+  const dir = tempRepo();
+  assert.equal(initRepo(dir).status, 0);
+  const config = JSON.parse(read(dir, "sdd.config.json"));
+  delete config.skillsDir;
+  fs.writeFileSync(path.join(dir, "sdd.config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  const updated = run([cliPath, "update"], dir);
+  assert.equal(updated.status, 0, updated.stderr + updated.stdout);
+  assert.deepEqual(JSON.parse(read(dir, "sdd.config.json")).skillsDir, [".agents"]);
+  assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-init/SKILL.md")), true);
 });
 
 test("status lists phase and next skill", () => {
@@ -1002,15 +1038,19 @@ test("update removes obsolete sdd-brownfield skill", () => {
   assert.equal(fs.existsSync(brown), false);
 });
 
-test("check heals stale steering indexes after manual steering edits", () => {
+test("check reports stale steering indexes read-only and check --fix heals them", () => {
   const dir = tempRepo();
   prepare(dir);
   const rel = "docs/knowledge/steering/index.md";
   fs.writeFileSync(path.join(dir, rel), `${read(dir, rel).trim()}\n<!-- manual steering edit without index -->\n`);
-  const checked = sdd(dir, ["check"]);
-  assert.equal(checked.status, 0, checked.stdout);
+  const stale = sdd(dir, ["check"]);
+  assert.equal(stale.status, 1, stale.stdout);
+  assert.match(stale.stdout, /INDEX_STALE/);
+  assert.match(read(dir, rel), /manual steering edit without index/);
+  const fixed = sdd(dir, ["check", "--fix"]);
+  assert.equal(fixed.status, 0, fixed.stdout);
   assert.doesNotMatch(read(dir, rel), /manual steering edit without index/);
-  assert.match(checked.stdout, /ok: tree/);
+  assert.match(fixed.stdout, /ok: tree/);
 });
 
 test("impl check requires requirement ids in tests or locked files", () => {
@@ -1480,4 +1520,72 @@ test("deleting a manual verification item after lock triggers VERIF_LOCK_DEFINIT
   fs.writeFileSync(mdPath, read(dir, "docs/issues/invoice-reissue/verification.md").replace("- [ ] Check error text\n", ""));
   const changed = sdd(dir, ["check", "--stage", "impl"]);
   assert.match(changed.stdout, /VERIF_LOCK_DEFINITION/);
+});
+
+test("check --stage impl skips testCommand when verification lock is missing", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", { commands: ["node -e \"process.exit(0)\""] });
+  const config = JSON.parse(read(dir, "sdd.config.json"));
+  config.testCommand = "node -e \"process.exit(9)\"";
+  fs.writeFileSync(path.join(dir, "sdd.config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  const impl = sdd(dir, ["check", "--stage", "impl"]);
+  assert.match(impl.stdout, /VERIF_LOCK_MISSING/);
+  assert.doesNotMatch(impl.stdout, /IMPL_TEST_COMMAND/);
+});
+
+test("check --stage impl does not run duplicate testCommand already in verification.md", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  const command = "node -e \"process.exit(9)\"";
+  writeVerification(dir, "invoice-reissue", { commands: [command] });
+  assert.equal(sdd(dir, ["check", "--stage", "verify"]).status, 0);
+  const config = JSON.parse(read(dir, "sdd.config.json"));
+  config.testCommand = command;
+  fs.writeFileSync(path.join(dir, "sdd.config.json"), `${JSON.stringify(config, null, 2)}\n`);
+  fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "test/invoice.test.js"), "// REQ-INV-NEW-1\n");
+  const impl = sdd(dir, ["check", "--stage", "impl", "--format", "json"]);
+  assert.equal(impl.status, 1, impl.stdout);
+  const body = JSON.parse(impl.stdout);
+  assert.ok(body.diagnostics.some((item) => item.rule === "VERIF_COMMAND_FAIL"));
+  assert.ok(!body.diagnostics.some((item) => item.rule === "IMPL_TEST_COMMAND"));
+});
+
+test("verify stage with CI guard does not write verification-lock.json", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  writeVerification(dir, "invoice-reissue", { commands: ["npm test || :"] });
+  const guarded = sdd(dir, ["check", "--stage", "verify"]);
+  assert.match(guarded.stdout, /VERIF_COMMAND_CI_GUARD/);
+  assert.equal(fs.existsSync(path.join(dir, "docs/issues/invoice-reissue/verification-lock.json")), false);
+});
+
+test("invalid --issue exits 2 without throwing on regexp metacharacters", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  const bad = sdd(dir, ["check", "--issue", "fix(a"]);
+  assert.equal(bad.status, 2);
+  assert.match(bad.stdout, /USAGE/);
+});
+
+test("TRACEABILITY_TEST ignores requirement ids only in verification.md prose", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeInvoiceIssue(dir);
+  fs.unlinkSync(path.join(dir, "test/invoice.test.js"));
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    manual: ["[x] REQ-INV-NEW-1 noted here"],
+  });
+  assert.equal(sdd(dir, ["check", "--stage", "verify"]).status, 0);
+  const impl = sdd(dir, ["check", "--stage", "impl"]);
+  assert.match(impl.stdout, /TRACEABILITY_TEST/);
 });

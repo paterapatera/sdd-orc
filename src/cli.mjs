@@ -35,23 +35,85 @@ function usage() {
 `;
 }
 
+const VALUE_OPTION_FLAGS = new Set(["--docs-dir", "--lang", "--runtime", "--base-branch", "--skills-dir"]);
+
+function takeOptionValue(argv, index, flag) {
+  const value = argv[index + 1];
+  if (!value || value.startsWith("--")) return { error: flag };
+  return { value };
+}
+
 function parseArgs(argv) {
   const opts = { _: [], skillsDir: [], force: false, docsDir: "docs", lang: "en", runtime: "node", baseBranch: "main", set: new Set() };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    const take = () => argv[++index];
-    if (arg === "--docs-dir") { opts.docsDir = take(); opts.set.add("docsDir"); }
-    else if (arg === "--lang") { opts.lang = take(); opts.set.add("lang"); }
-    else if (arg === "--runtime") { opts.runtime = take(); opts.set.add("runtime"); }
-    else if (arg === "--base-branch") { opts.baseBranch = take(); opts.set.add("baseBranch"); }
-    else if (arg === "--skills-dir") { opts.skillsDir.push(take()); opts.set.add("skillsDir"); }
-    else if (arg === "--force") opts.force = true;
+    const readValue = () => {
+      const taken = takeOptionValue(argv, index, arg);
+      if (taken.error) {
+        opts.usage = `Missing value for ${arg}`;
+        return null;
+      }
+      return { value: taken.value, index: index + 1 };
+    };
+    if (arg === "--docs-dir") {
+      const taken = readValue();
+      if (!taken) break;
+      opts.docsDir = taken.value;
+      opts.set.add("docsDir");
+      index = taken.index;
+    } else if (arg === "--lang") {
+      const taken = readValue();
+      if (!taken) break;
+      opts.lang = taken.value;
+      opts.set.add("lang");
+      index = taken.index;
+    } else if (arg === "--runtime") {
+      const taken = readValue();
+      if (!taken) break;
+      opts.runtime = taken.value;
+      opts.set.add("runtime");
+      index = taken.index;
+    } else if (arg === "--base-branch") {
+      const taken = readValue();
+      if (!taken) break;
+      opts.baseBranch = taken.value;
+      opts.set.add("baseBranch");
+      index = taken.index;
+    } else if (arg === "--skills-dir") {
+      const taken = readValue();
+      if (!taken) break;
+      opts.skillsDir.push(taken.value);
+      opts.set.add("skillsDir");
+      index = taken.index;
+    } else if (arg === "--force") opts.force = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
     else if (arg.startsWith("--")) opts.unknown = arg;
     else opts._.push(arg);
   }
   if (!opts.skillsDir.length) opts.skillsDir = [".agents"];
   return opts;
+}
+
+function skillsDirs(config) {
+  const dirs = config?.skillsDir;
+  if (Array.isArray(dirs) && dirs.length) return dirs;
+  return [".agents"];
+}
+
+function validateInitPathSegment(name, value) {
+  if (!value || typeof value !== "string") return `${name} is required`;
+  if (value.includes("\\") || value.includes("..")) return `${name} must not contain .. or backslashes`;
+  return "";
+}
+
+function validateInitOptions(opts) {
+  if (opts.usage) return opts.usage;
+  for (const [name, value] of [["--docs-dir", opts.docsDir], ["--base-branch", opts.baseBranch]]) {
+    const issue = validateInitPathSegment(name, value);
+    if (issue) return issue;
+  }
+  if (!["en", "ja"].includes(opts.lang)) return "--lang must be en or ja";
+  return "";
 }
 
 function findRoot(start) {
@@ -67,7 +129,11 @@ function findRoot(start) {
 function readConfig(root) {
   const file = path.join(root, "sdd.config.json");
   if (!fs.existsSync(file)) return null;
-  return JSON.parse(fs.readFileSync(file, "utf8"));
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return { invalid: true };
+  }
 }
 
 function writeConfig(root, config) {
@@ -185,6 +251,11 @@ function runIndex(root, scriptRel) {
 }
 
 function init(root, opts) {
+  const optionsError = validateInitOptions(opts);
+  if (optionsError) {
+    process.stderr.write(`USAGE ${optionsError}\n`);
+    return 2;
+  }
   if (!["node", "bun"].includes(opts.runtime)) {
     process.stderr.write("USAGE --runtime must be node or bun\n");
     return 2;
@@ -226,7 +297,7 @@ function init(root, opts) {
 const OBSOLETE_SKILLS = new Set(["sdd-brownfield", "sdd-task"]);
 
 function removeObsoleteSkills(root, config) {
-  for (const skillsDir of config.skillsDir || [".agents"]) {
+  for (const skillsDir of skillsDirs(config)) {
     const destination = path.join(root, skillsDir, "skills");
     if (!fs.existsSync(destination)) continue;
     for (const name of OBSOLETE_SKILLS) {
@@ -240,8 +311,12 @@ function removeObsoleteSkills(root, config) {
 
 function update(root) {
   const config = readConfig(root);
-  if (!config) {
-    process.stderr.write("sdd.config.json:1: SETUP_CONFIG_MISSING Run npx @paterapatera/sdd-orc init\n");
+  if (!config || config.invalid) {
+    process.stderr.write(config?.invalid ? "sdd.config.json:1: USAGE sdd.config.json is not valid JSON\n" : "sdd.config.json:1: SETUP_CONFIG_MISSING Run npx @paterapatera/sdd-orc init\n");
+    return 2;
+  }
+  if (Number(config.formatVersion) > FORMAT_VERSION) {
+    process.stderr.write(`USAGE Installed sdd-orc ${packageJson.version} does not support formatVersion ${config.formatVersion}; upgrade the package first\n`);
     return 2;
   }
   if (FORMAT_VERSION > Number(config.formatVersion)) {
@@ -250,7 +325,7 @@ function update(root) {
   }
   removeObsoleteSkills(root, config);
   const templateNames = new Set(fs.readdirSync(path.join(packageRoot, "templates/skills")));
-  for (const skillsDir of config.skillsDir || [".agents"]) {
+  for (const skillsDir of skillsDirs(config)) {
     const destination = path.join(root, skillsDir, "skills");
     if (!fs.existsSync(destination)) continue;
     for (const name of fs.readdirSync(destination)) {
@@ -260,10 +335,11 @@ function update(root) {
       process.stderr.write(`sdd.config.json:1: UPDATE_REMOVED_SKILL Removed obsolete skill ${name} from ${skillsDir}/skills/\n`);
     }
   }
+  config.skillsDir = skillsDirs(config);
   config.version = packageJson.version;
   writeConfig(root, config);
-  const scriptRel = installScript(root, config.skillsDir[0]);
-  copySkills(root, config.skillsDir, {
+  const scriptRel = installScript(root, skillsDirs(config)[0]);
+  copySkills(root, skillsDirs(config), {
     __SDD_DOCS_DIR__: config.docsDir,
     __SDD_KNOWLEDGE_DIR__: `${config.docsDir}/knowledge`,
     __SDD_LANG__: config.lang,
@@ -277,21 +353,32 @@ function update(root) {
 
 function migrate(root) {
   const config = readConfig(root);
-  if (!config) {
-    process.stderr.write("sdd.config.json:1: SETUP_CONFIG_MISSING Run npx @paterapatera/sdd-orc init\n");
+  if (!config || config.invalid) {
+    process.stderr.write(config?.invalid ? "sdd.config.json:1: USAGE sdd.config.json is not valid JSON\n" : "sdd.config.json:1: SETUP_CONFIG_MISSING Run npx @paterapatera/sdd-orc init\n");
+    return 2;
+  }
+  if (Number(config.formatVersion) > FORMAT_VERSION) {
+    process.stderr.write(`USAGE Installed sdd-orc ${packageJson.version} does not support formatVersion ${config.formatVersion}; upgrade the package first\n`);
     return 2;
   }
   removeObsoleteSkills(root, config);
-  const scriptRel = installScript(root, config.skillsDir[0]);
+  const scriptRel = installScript(root, skillsDirs(config)[0]);
   if (ensureLessonsIndex(root, config.docsDir, config.lang)) {
     runIndex(root, scriptRel);
     process.stdout.write("Created missing knowledge/lessons/index.md\n");
   }
+  config.version = packageJson.version;
+  config.formatVersion = FORMAT_VERSION;
+  writeConfig(root, config);
   process.stdout.write("Nothing to convert for formatVersion 1.\n");
   return 0;
 }
 
 const opts = parseArgs(process.argv.slice(2));
+if (opts.usage) {
+  process.stderr.write(`USAGE ${opts.usage}\n`);
+  process.exit(2);
+}
 if (opts.help || !opts._[0]) {
   process.stdout.write(usage());
   process.exit(opts.help ? 0 : 2);

@@ -223,6 +223,14 @@ export function appendInvoiceTestIds(dir, ids) {
   fs.writeFileSync(testPath, content);
 }
 
+export function lockIssueVerification(dir, issue, options = {}) {
+  writeVerification(dir, issue, options);
+  const indexed = sdd(dir, ["index"]);
+  if (indexed.status !== 0) throw new Error(indexed.stdout || indexed.stderr || "index failed");
+  const locked = sdd(dir, ["check", "--stage", "verify", "--issue", issue]);
+  if (locked.status !== 0) throw new Error(locked.stdout || locked.stderr || "verify lock failed");
+}
+
 export function writeVerification(dir, issue, { commands = [], files = [], manual = [] } = {}) {
   const issueDir = path.join(dir, "docs/issues", issue);
   const lines = [

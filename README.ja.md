@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.3.1 です。Node.js 18 以降が必要です。
+sdd-orc は Cursor・Codex・Claude Code から [仕様駆動開発（SDD）](https://github.com/paterapatera/sdd-orc) を進めるためのエージェント用スキルと、共通の検査スクリプトをリポジトリに入れるパッケージです。チャットで `/sdd-init` や `/sdd-req` などのスキルを呼び出すと、エージェントが Markdown を書き、検査は各スキルがスクリプト経由で実行します。パッケージ名は `@paterapatera/sdd-orc` 1.3.2 です。Node.js 18 以降が必要です。
 
 issue の登録、プルリクエストの作成、`Closes #1` の記述は別のトラッカー連携スキルの範囲です。このパッケージはトラッカーと通信しません。
 
@@ -79,7 +79,9 @@ node .agents/skills/sdd-scripts/sdd.mjs status
 
 1. **`/sdd-verify`** が `docs/issues/<name>/verification.md` を書きます（`# Mechanical verification`、`## Commands`、`## Locked files`、任意で `## Manual verification`）。ロックするパスは**その時点で存在**している必要があります（通常は**失敗する**受け入れテストや回帰テスト）。
 2. `check --stage verify` で `verification-lock.json`（内容のハッシュ）を生成します。
-3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドを実行し、要件 ID が自動テスト・ロックファイル・`verification.md` のいずれかに現れることを確認します（`design.md` があるときはトレーサビリティ表から、ないときは `requirements.md` の新規要件から）。`testCommand` があれば従来どおり実行します。
+3. **`/sdd-impl`** では `verification.md`、`verification-lock.json`、ロックしたファイルは**読み取り専用**です。`check --stage impl` はロックしたファイルを再ハッシュし、ロックしたコマンドと `testCommand`（設定されていれば。`verification.md` と同じコマンドは二重実行しません）を実行し、要件 ID が**自動テストのファイル**に現れることを確認します（`design.md` があるときはトレーサビリティ表から、ないときは `requirements.md` の新規要件から）。手動検証の未チェック項目もここで報告します。
+
+**CI の注意:** `check --stage impl` は `verification.md` と `testCommand` のシェルコマンドを実行します。`verification-lock.json` は同じ PR に含まれるため、信頼できない fork の PR や、fork のコードを秘密情報つきで動かす `pull_request_target` ワークフローでは `--stage impl` を走らせないでください。
 
 `verification.md` がない issue ではロックの検査はスキップされます。`/sdd-quick` で回帰テストを足すときも、同じファイルで使えます。
 
@@ -270,5 +272,7 @@ jobs:
           node-version: 24
       - run: node .agents/skills/sdd-scripts/sdd.mjs check
 ```
+
+信頼できるブランチでのみ `check` を使ってください。fork の PR では構文チェック程度に留め、信頼できないコードに対して `--stage impl` は避けてください（検証コマンドをシェルで実行します）。
 
 このチェックを必須にすることや、マージ前にベースへ追従させることはリポジトリ設定の推奨であり、このパッケージが強制するものではありません。

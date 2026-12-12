@@ -104,7 +104,26 @@ export function parseYamlScalar(raw) {
     if (!inner) return [];
     return inner.split(",").map((part) => part.trim().replace(/^["']|["']$/g, ""));
   }
-  return value.replace(/^["']|["']$/g, "");
+  if (value.startsWith('"') && value.endsWith('"')) {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value.slice(1, -1);
+    }
+  }
+  return value.replace(/^['"]|['"]$/g, "");
+}
+
+export function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export const DEFAULT_COMMAND_TIMEOUT_MS = 300_000;
+
+export function commandTimeoutMs(config) {
+  const value = config?.commandTimeoutMs;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+  return DEFAULT_COMMAND_TIMEOUT_MS;
 }
 
 export function quoteYaml(value) {
@@ -161,17 +180,33 @@ export function fencedLineMask(lines) {
   const inside = new Array(lines.length).fill(false);
   let inFence = false;
   let fenceChar = "";
+  let fenceLen = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const trimmed = lines[index].trim();
     if (inFence) {
       inside[index] = true;
-      const close = fenceChar === "`" ? /^`{3,}\s*$/.test(trimmed) : /^~{3,}\s*$/.test(trimmed);
-      if (close) inFence = false;
+      const closeMatch = fenceChar === "`" ? /^(`{3,})(?:\s*)$/.exec(trimmed) : /^(~{3,})(?:\s*)$/.exec(trimmed);
+      if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+        inFence = false;
+        fenceChar = "";
+        fenceLen = 0;
+      }
       continue;
     }
-    const open = /^(`{3,}|~{3,})/.exec(trimmed);
-    if (open) {
-      fenceChar = open[1][0];
+    const tildeOpen = /^(~{3,})(.*)$/.exec(trimmed);
+    if (tildeOpen) {
+      fenceChar = "~";
+      fenceLen = tildeOpen[1].length;
+      inFence = true;
+      inside[index] = true;
+      continue;
+    }
+    const backtickOpen = /^(`{3,})(.*)$/.exec(trimmed);
+    if (backtickOpen) {
+      const info = backtickOpen[2] || "";
+      if (info.includes("`")) continue;
+      fenceChar = "`";
+      fenceLen = backtickOpen[1].length;
       inFence = true;
       inside[index] = true;
     }
