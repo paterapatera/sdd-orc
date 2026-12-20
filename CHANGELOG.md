@@ -3,7 +3,8 @@
 ## Unreleased
 
 - **Optional `/sdd-proto`:** disposable prototype under `docs/issues/<name>/proto/` with `intent.md` and `questions.md` in the issue folder (removed on `/sdd-close`); `/sdd-init` sets `- Customer prototype: needed|skip` and routes to `/sdd-proto` or `/sdd-req`.
-- **Skills:** `/sdd-req` reads approved `intent.md` without re-asking settled customer decisions. **`status` / `next`:** proposal stage with `Customer prototype: needed` or in-progress proto files points to `/sdd-proto` until `intent.md` is approved.
+- **In-app prototype + `PROTO-TEMP`:** grow UI on the issue branch in the real app with `PROTO-TEMP` markers; `check` allows them through verify and fails `PROTO_TEMP_REMAINING` at `check --stage impl`, default `check` after verify (including `/sdd-pr`), and `check --stage close`. Scans exclude `docs/`, skill scripts, lockfiles, and binaries.
+- **Skills:** `/sdd-req` reads approved `intent.md` without re-asking settled customer decisions. **`status` / `next`:** proposal stage with `Customer prototype: needed` or in-progress proto files points to `/sdd-proto` until `intent.md` is approved. `/sdd-verify`, `/sdd-impl` handoff notes for proto UI.
 - **Docs:** README EN/JA flow and skill list updated.
 
 ## 1.4.0

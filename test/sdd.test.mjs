@@ -1349,6 +1349,155 @@ test("status at proposal stage distinguishes normal and quick issues", () => {
   assert.match(quickReady.stdout, /quick-fix: quick -> \/sdd-pr/);
 });
 
+test("PROTO-TEMP markers gate by check stage and issue phase", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  writeInvoiceIssue(dir);
+  commitAll(dir, "docs: invoice issue");
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "// PROTO-TEMP: fake billing data\nexport const ready = true;\n");
+  fs.writeFileSync(path.join(dir, "src/not-a-marker.js"), "// PROTO-TEMPORARY: unrelated token\nexport const ok = true;\n");
+
+  const duringReq = sdd(dir, ["check", "--issue", "invoice-reissue"]);
+  assert.equal(duringReq.status, 0, duringReq.stdout);
+  assert.doesNotMatch(duringReq.stdout, /PROTO_TEMP_REMAINING/);
+
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    files: ["test/invoice.test.js"],
+  });
+  const duringVerify = sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]);
+  assert.equal(duringVerify.status, 0, duringVerify.stdout);
+  assert.doesNotMatch(duringVerify.stdout, /PROTO_TEMP_REMAINING/);
+
+  const implBlocked = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.notEqual(implBlocked.status, 0);
+  assert.match(implBlocked.stdout, /src\/proto-ui\.js:1: PROTO_TEMP_REMAINING/);
+  assert.doesNotMatch(implBlocked.stdout, /not-a-marker\.js/);
+
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "export const ready = true;\n");
+  const implClean = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.doesNotMatch(implClean.stdout, /PROTO_TEMP_REMAINING/);
+
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "// PROTO-TEMP: still here\nexport const ready = true;\n");
+  const prBlocked = sdd(dir, ["check", "--issue", "invoice-reissue"]);
+  assert.match(prBlocked.stdout, /PROTO_TEMP_REMAINING/);
+
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "export const ready = true;\n");
+  fs.writeFileSync(path.join(dir, "docs/issues/invoice-reissue/proto-doc.md"), "# PROTO-TEMP: docs example\n");
+  const config = JSON.parse(read(dir, "sdd.config.json"));
+  const skillProto = path.join(dir, config.skillsDir[0], "skills/sdd-proto/local-example.md");
+  fs.writeFileSync(skillProto, "PROTO-TEMP: skills tree example\n");
+  const noFalsePositives = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.doesNotMatch(noFalsePositives.stdout, /PROTO_TEMP_REMAINING/);
+
+  const crlfPath = path.join(dir, "src/crlf-proto.js");
+  fs.writeFileSync(crlfPath, "// line one\r\n// PROTO-TEMP: crlf line\r\nexport {}\r\n");
+  const crlfBlocked = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.match(crlfBlocked.stdout, /src\/crlf-proto\.js:2: PROTO_TEMP_REMAINING/);
+
+  fs.writeFileSync(crlfPath, "export {}\n");
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "// PROTO-TEMP: close gate\nexport const ready = true;\n");
+  const closeBlocked = sdd(dir, ["check", "--stage", "close", "--issue", "invoice-reissue"]);
+  assert.match(closeBlocked.stdout, /PROTO_TEMP_REMAINING/);
+
+  git(["checkout", "main"], dir);
+  const protoIssueDir = path.join(dir, "docs/issues/proto-marker");
+  fs.mkdirSync(protoIssueDir, { recursive: true });
+  fs.writeFileSync(path.join(protoIssueDir, "proposal.md"), `# Proto marker issue
+
+## Why
+- Background: Need UX sign-off.
+- Affected: Users
+- Outcome: Agreed UI.
+
+## What Changes
+- Preview screen.
+
+## Impact
+- Type: feat
+- Capabilities: New /specs/ui/preview
+- Steering: none
+- Decisions: none
+- Code: src/preview.js
+- Customer prototype: needed
+
+## Out of Scope
+- Persistence
+`);
+  commitAll(dir, "docs: proto-marker proposal");
+  git(["checkout", "-b", "proto-marker"], dir);
+  fs.writeFileSync(path.join(dir, "src/preview.js"), "// PROTO-TEMP: in-app proto\nexport const preview = true;\n");
+  const prototypePhase = sdd(dir, ["check", "--issue", "proto-marker"]);
+  assert.equal(prototypePhase.status, 0, prototypePhase.stdout);
+  assert.doesNotMatch(prototypePhase.stdout, /PROTO_TEMP_REMAINING/);
+});
+
+test("PROTO-TEMP scan respects gitignore and detached HEAD check without --issue", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  writeInvoiceIssue(dir);
+  commitAll(dir, "docs: invoice issue");
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    files: ["test/invoice.test.js"],
+  });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "export const ready = true;\n");
+  fs.writeFileSync(path.join(dir, ".gitignore"), "dist/\n");
+  fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "dist/bundle.js"), "// PROTO-TEMP: ignored build artifact\n");
+  const gitignoredDist = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.equal(gitignoredDist.status, 0, gitignoredDist.stdout);
+  assert.doesNotMatch(gitignoredDist.stdout, /PROTO_TEMP_REMAINING/);
+  assert.doesNotMatch(gitignoredDist.stdout, /dist\/bundle\.js/);
+
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "// PROTO-TEMP: post-verify PR\nexport const ready = true;\n");
+  commitAll(dir, "feat: proto temp for detach check");
+  const detachAt = git(["rev-parse", "HEAD"], dir).stdout.trim();
+  assert.equal(git(["checkout", "--detach", detachAt], dir).status, 0);
+  const prCiFail = sdd(dir, ["check"]);
+  assert.notEqual(prCiFail.status, 0);
+  assert.match(prCiFail.stdout, /PROTO_TEMP_REMAINING/);
+
+  const protoDir = tempRepo();
+  prepare(protoDir);
+  const protoOnly = path.join(protoDir, "docs/issues/proto-detach");
+  fs.mkdirSync(protoOnly, { recursive: true });
+  fs.writeFileSync(path.join(protoOnly, "proposal.md"), `# Proto detach
+
+## Why
+- Background: UX unclear
+- Affected: Users
+- Outcome: Agreed preview
+
+## What Changes
+- Preview
+
+## Impact
+- Type: feat
+- Capabilities: New /specs/ui/preview
+- Steering: none
+- Decisions: none
+- Code: src/preview.js
+- Customer prototype: needed
+
+## Out of Scope
+- Persistence
+`);
+  commitAll(protoDir, "docs: proto-detach proposal");
+  git(["checkout", "-b", "proto-detach"], protoDir);
+  fs.mkdirSync(path.join(protoDir, "src"), { recursive: true });
+  fs.writeFileSync(path.join(protoDir, "src/preview.js"), "// PROTO-TEMP: prototype only\nexport const preview = true;\n");
+  commitAll(protoDir, "proto: in-app preview");
+  const protoDetachAt = git(["rev-parse", "HEAD"], protoDir).stdout.trim();
+  assert.equal(git(["checkout", "--detach", protoDetachAt], protoDir).status, 0);
+  const prCiAllow = sdd(protoDir, ["check"]);
+  assert.equal(prCiAllow.status, 0, prCiAllow.stdout);
+  assert.doesNotMatch(prCiAllow.stdout, /PROTO_TEMP_REMAINING/);
+});
+
 test("headingNodes ignores hash headings inside fenced code in requirements delta", () => {
   const markdown = `# Requirements
 

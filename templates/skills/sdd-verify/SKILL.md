@@ -7,7 +7,7 @@ description: Lock mechanical verification before implementation. Use when the us
 
 Docs directory: `__SDD_DOCS_DIR__`. Write verification text in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when `requirements.md` is missing on a normal issue. Do not ask questions.
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read requirements, `design.md` when present, and steering. Skip this skill for `/sdd-quick` issues that only need a small locked regression test (write `verification.md` inside `/sdd-quick` instead).
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read requirements, `design.md` when present, and steering. Skip this skill for `/sdd-quick` issues that only need a small locked regression test (write `verification.md` inside `/sdd-quick` instead). When `PROTO-TEMP` prototype UI exists on the branch, write tests strictly from `requirements.md`, not from prototype behavior.
 
 ## verification.md
 

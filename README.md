@@ -204,7 +204,7 @@ flowchart LR
   Rv -->|yes| C["/sdd-close"]
 ```
 
-The default path is **req → verify → impl**. **`/sdd-init`** sets `- Customer prototype: needed` or `skip` in `proposal.md` and names `/sdd-proto` or `/sdd-req`. Run **`/sdd-proto`** when needed: throwaway preview code in `docs/issues/<name>/proto/`, plus `questions.md` and `intent.md` in the same issue folder (all removed when `/sdd-close` deletes the issue). Bugs, refactors, and clear specs use `skip`. Run **`/sdd-design`** between req and verify when the change is hard to reverse or high risk (for example database schema, authentication, external integrations, or cross-cutting architecture). When `design.md` exists, the checker still validates traceability and design sections as before. `status` and `next` guide `/sdd-proto` until customer `intent.md` is approved; `check` ignores `proto/` unless you lock those paths in verification (do not).
+The default path is **req → verify → impl**. **`/sdd-init`** sets `- Customer prototype: needed` or `skip` in `proposal.md` and names `/sdd-proto` or `/sdd-req`. Run **`/sdd-proto`** when needed: grow UI on the same branch in the real app with **`PROTO-TEMP`** markers (fake data, mocks, scenario/error switcher bars), or optional throwaway `docs/issues/<name>/proto/`, plus `questions.md` and `intent.md` in the issue folder. `check` allows `PROTO-TEMP` through verify; **`/sdd-impl`** must leave zero markers in app code (`PROTO_TEMP_REMAINING`). Bugs, refactors, and clear specs use `skip`. Run **`/sdd-design`** between req and verify when the change is hard to reverse or high risk (for example database schema, authentication, external integrations, or cross-cutting architecture). When `design.md` exists, the checker still validates traceability and design sections as before. `status` and `next` guide `/sdd-proto` until customer `intent.md` is approved.
 
 Steps (**agent chat** unless noted):
 
@@ -281,7 +281,7 @@ flowchart LR
 | Skill | You |
 |---|---|
 | `/sdd-init` | Up to 3 questions about purpose, what changes, and what is out of scope |
-| `/sdd-proto` | Customer decision questions from five lenses (roles, exceptions, scope, impact, reversibility); throwaway code in `docs/issues/<name>/proto/`; `intent.md` in the issue folder; hand off to `/sdd-req` when Status is approved |
+| `/sdd-proto` | Customer questions from five lenses; in-app prototype with **`PROTO-TEMP`** (or optional `proto/` preview); `intent.md`; hand off to `/sdd-req` when Status is approved |
 | `/sdd-req`, `/sdd-design`, `/sdd-reverse`, `/sdd-fix` | Up to 5 scored choices per round; each option is prefixed `[1]`–`[5]` where **5 is best** and the score is the agent’s recommendation (safety, then fit, then effort) |
 | `/sdd-steering` Resync | When `steering/` already exists, run **`/sdd-steering`** again to compare docs to the code and accept, reject, or defer each reported difference |
 | `/sdd-impl` | Complete `## Manual verification` items in `verification.md` (not auto-checked) |

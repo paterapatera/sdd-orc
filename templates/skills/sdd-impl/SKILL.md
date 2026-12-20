@@ -11,13 +11,13 @@ Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first. Read the issue d
 
 ## Execution
 
-1. Implement from `requirements.md` and locked verification; when `design.md` exists, follow Requirements Traceability and Testing Strategy there.
+1. Implement from `requirements.md` and locked verification; when `design.md` exists, follow Requirements Traceability and Testing Strategy there. Remove every `PROTO-TEMP` marker, scenario switcher bar, and fake mock from the branch while wiring the approved UI and error screens to real logic and APIs.
 2. Run Local tests as you go; on failure fix and rerun. Stop on the third failure on the same test area. Stop and report when the design cannot be implemented as written.
 3. Leave `## Manual verification` unchecked for the person who performs them (report separately any steps you tried yourself). Add CI and Staging tests without running them; name the command or CI job that will run them, or say the project has no such place.
 
 Refer to requirement ids only in test names and comments. Commit with the proposal Impact type (tracker key as scope when the feature name has one; description in `__SDD_LANG__`). Stage the issue directory and changed files only — not `git add -A` or `git add .`.
 
-Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks requirement ids on **test definition lines** (`it(`, `test(`, `def test_`, and similar — not comment-only references) in locked automated test files when listed, and reports unchecked Manual verification items separately (notes, not failures). Do not check Manual verification automatically.
+Before reporting completion, run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage impl --issue <feature>`. It runs `testCommand` from `sdd.config.json` when set, runs locked commands from `verification-lock.json` when present, checks locked file hashes, checks requirement ids on **test definition lines** (`it(`, `test(`, `def test_`, and similar — not comment-only references) in locked automated test files when listed, fails with `PROTO_TEMP_REMAINING` when any `PROTO-TEMP` marker remains in app code, and reports unchecked Manual verification items separately (notes, not failures). Do not check Manual verification automatically.
 
 After you merge or rebase `__SDD_BASE_BRANCH__` (or resolve conflicts) on the feature branch, locked files may change without you editing `verification.md`. Do **not** run `check --stage relock` yourself. Stop, tell the person what changed, and ask them to run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --stage relock --issue <feature> --reason "<short reason>"` when they accept the new hashes.
 
