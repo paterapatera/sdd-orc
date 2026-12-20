@@ -11,6 +11,7 @@ import { validateDocumentEnforcedBy } from "./enforced-by.mjs";
 import { addedLinesSince } from "./git-diff.mjs";
 import { normalizedStaticRules, validateAddedLinesStaticRules, validateStaticRulesConfig } from "./static-rules.mjs";
 import { emptyTestsForId, idOnDefinitionLines, idOnlyInComments, scenarioIdsFromIssueTexts } from "./traceability.mjs";
+import { protoTempEnforced, scanProtoTempMarkers } from "./proto-temp.mjs";
 import { validateVerificationLockRewrite } from "./verification-lock-audit.mjs";
 import { isMissingDependencyFailure, isRelockStage, isVerifyStage, lockedVerificationCommands, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, relockVerification, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
@@ -2342,6 +2343,10 @@ function runCheck(root, config, opts) {
       runTestCommand(root, config, diags, { skipCommands: verificationCommandSet(root, config, issue, issueFiles) });
     }
     runLockedVerification(root, config, issue, diags);
+  }
+  if (issuePresent) {
+    const phase = issueStatus(root, config, issue).phase;
+    if (protoTempEnforced(opts.stage || "", phase)) scanProtoTempMarkers(root, config, diags);
   }
   return { code: exitCode(diags), stdout: checkOutput(diags, opts.format, issue && (issuePresent || !opts.allowMissing) ? `issue ${issue}` : "tree"), stderr: "" };
 }

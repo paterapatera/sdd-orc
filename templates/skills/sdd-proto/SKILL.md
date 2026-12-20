@@ -5,13 +5,15 @@ description: Optional disposable customer-facing prototype before requirements. 
 
 # sdd-proto
 
-Docs directory: `__SDD_DOCS_DIR__`. Write bodies in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Prototype assets live in `proto/` under that directory (removed with the issue on `/sdd-close`). Stop when the issue directory is missing.
+Docs directory: `__SDD_DOCS_DIR__`. Write bodies in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when the issue directory is missing.
 
 Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first and stop on failure. Read `proposal.md` (including English `- Customer prototype: needed`), steering, and related specs. `/sdd-init` routes here when customer confirmation is needed; do not run this skill when init set `Customer prototype: skip`.
 
-## Disposable prototype
+## Prototype UI (preferred)
 
-Under `proto/`, build the smallest runnable preview the customer can open or screen-share: single-file HTML or static UI, or a minimal CLI or API mock with fake data. Label it as a **prototype** (banner or `proto/README`). Use realistic domain sample data, quick scenario presets, and optional A/B toggles only for choices still open. State that data is fake and code is **throwaway**—do not copy `proto/` into the product tree or `/sdd-impl`.
+Grow the preview **in the real app on this branch** so layout, components, styles, fonts, and error screens match production. Mark temporary pieces with **`PROTO-TEMP`** (`//`, `/* */`, `<!-- -->`, `#` forms): fake data, mock APIs, A/B toggles, and a **scenario switcher bar** (normal / empty / validation / conflict / auth / server error). Keep permissions, limits, persistence, and webhooks out of proto—`/sdd-verify` must test `requirements.md`, not prototype behavior, and tests should fail before `/sdd-impl`. `check` allows `PROTO-TEMP` through verify; `/sdd-impl` requires zero markers in app code.
+
+If there is no app UI yet, use throwaway `proto/` under the issue directory (`proto/README`; removed on `/sdd-close`).
 
 ## questions.md
 
@@ -34,15 +36,15 @@ In the issue directory, maintain multi-round customer feedback (paste notes, ema
 - `## Production-only (for /sdd-req)`—internal technical or operational items the customer does not decide: persistence and idempotency design, wiring to existing webhooks or APIs, NFR targets, ops runbooks. Do not list roles, business limits, or audit/undo policy here; those belong in customer decisions above.
 - `## Status` with `pending`, `in-review`, or `approved` and the date; set `approved` only when every customer question is resolved and the customer signs off explicitly.
 
-Update the prototype when decisions change (remove settled A/B toggles).
+Update the prototype when decisions change (remove settled A/B toggles and unused scenario presets).
 
 ## Rounds
 
-Ask the developer for customer feedback after each share. When new answers arrive, update `questions.md`, `intent.md`, and `proto/` directly in this skill—do not use `/sdd-fix` (it stops before `requirements.md` exists).
+Ask the developer for customer feedback after each share. When new answers arrive, update `questions.md`, `intent.md`, and the prototype directly in this skill—do not use `/sdd-fix` (it stops before `requirements.md` exists).
 
 ## Handoff to `/sdd-req`
 
-When `## Status` is `approved`, tell the user to run `/sdd-req` (it reads `intent.md` in the issue directory). You may commit `intent.md`, `questions.md`, and `proto/` as docs when the user agrees; do not lock `proto/` in verification.
+When `## Status` is `approved`, tell the user to run `/sdd-req` (it reads `intent.md` in the issue directory). You may commit `intent.md`, `questions.md`, in-app proto changes, and optional `proto/` as docs when the user agrees; do not lock proto paths in verification.
 
 `example-intent.md` next to this file shows the shape. This skill does not run `stamp` or `check --issue`.
 

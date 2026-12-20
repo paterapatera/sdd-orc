@@ -204,7 +204,7 @@ flowchart LR
   Rv -->|OK| C["/sdd-close"]
 ```
 
-通常の流れは **req → verify → impl** です。**`/sdd-init`** が `proposal.md` に `- Customer prototype: needed` または `skip` を書き、`/sdd-proto` か `/sdd-req` を案内します。`needed` のときは `docs/issues/<name>/proto/` に捨て試作を置き、同じ issue に `questions.md` と `intent.md` を置きます（`/sdd-close` で issue ごと削除）。バグ・リファクタ・明確な仕様は `skip`。DB スキーマ、認証・認可、外部連携、横断的なアーキテクチャなど、戻しにくい変更では verify の前に **`/sdd-design`** を挟んでください。`status` と `next` は顧客 `intent.md` が承認されるまで `/sdd-proto` を案内します。`check` は `proto/` を無視します（verification にロックしないこと）。
+通常の流れは **req → verify → impl** です。**`/sdd-init`** が `proposal.md` に `- Customer prototype: needed` または `skip` を書き、`/sdd-proto` か `/sdd-req` を案内します。`needed` のときは本番アプリ上に **`PROTO-TEMP`** 付きで UI を育てる（偽データ・モック・シナリオ／エラー切替バー）か、任意で `docs/issues/<name>/proto/` に捨て試作を置き、同じ issue に `questions.md` と `intent.md` を置きます。`check` は verify まで `PROTO-TEMP` を許容し、**`/sdd-impl`** ではアプリコードに残存ゼロが必須です（`PROTO_TEMP_REMAINING`）。バグ・リファクタ・明確な仕様は `skip`。DB スキーマ、認証・認可、外部連携、横断的なアーキテクチャなど、戻しにくい変更では verify の前に **`/sdd-design`** を挟んでください。`status` と `next` は顧客 `intent.md` が承認されるまで `/sdd-proto` を案内します。
 
 手順。**エージェントチャット**と書いてある操作はチャット、それ以外はターミナルです。
 
@@ -281,7 +281,7 @@ flowchart LR
 | スキル | 作業内容 |
 |---|---|
 | `/sdd-init` | 目的・変更内容・対象外について最大 3 問 |
-| `/sdd-proto` | 5 つの観点（権限・例外・範囲・他への影響・取り消し・運用）から顧客向け質問。捨てコードは `docs/issues/<name>/proto/`。`intent.md` は issue 直下。Status が approved なら `/sdd-req` へ |
+| `/sdd-proto` | 5 観点の顧客向け質問。本番アプリ上の **`PROTO-TEMP`** 試作（または任意の `proto/`）。`intent.md`。Status が approved なら `/sdd-req` へ |
 | `/sdd-req`、`/sdd-design`、`/sdd-reverse`、`/sdd-fix` | 1 ラウンド最大 5 問。選択肢は `[1]`〜`[5]` のスコア付きで、**5 が最もよい**推奨です（安全さ、適合、工数の順で評価します） |
 | `/sdd-steering` の Resync | `steering/` がすでにあるとき、**`/sdd-steering`** を再実行し、ドキュメントとコードの差分を 1 件ずつ承認・却下・保留します |
 | `/sdd-impl` | `verification.md` の `## Manual verification` 項目を実施（自動ではチェックしない） |
