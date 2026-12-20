@@ -7,7 +7,7 @@ description: Write the requirements delta for the current SDD issue. Use when th
 
 Docs directory: `__SDD_DOCS_DIR__`. Write bodies in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Stop when that directory is missing.
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first and stop on failure. Read `proposal.md`, related specs, and steering. When `intent.md` exists, read English `## Status` first; unless it is `approved`, stop and send the user to `/sdd-proto`. When approved, treat agreed behaviors as settled customer facts—do not re-ask roles, limits, or audit/undo recorded there. Convert to requirements and Out of Scope; ask only `## Production-only (for /sdd-req)` technical items, gaps there, and proposal points missing from `intent.md`. Then ask, write, review, and finish.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first and stop on failure. Read `proposal.md`, related specs, and steering. Stop and send the user to `/sdd-proto` when English `Customer prototype: needed` is in `proposal.md` and `intent.md` is missing, or when `intent.md` exists and English `## Status` is not `approved`. When `intent.md` is approved, treat agreed behaviors as settled—do not re-ask roles, limits, or audit/undo there. Convert to requirements and Out of Scope; ask only `## Production-only (for /sdd-req)` technical items, gaps there, and proposal points missing from `intent.md`. Then ask, write, review, and finish.
 
 ## Questions
 

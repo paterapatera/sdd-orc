@@ -18,13 +18,51 @@ function prepare(dir) {
   commitAll(dir, "chore: skeleton");
 }
 
-test("intentApproved rejects pending and not approved", () => {
+test("intentApproved and proposalCustomerPrototype edge cases", () => {
   assert.equal(intentApproved(""), false);
   assert.equal(intentApproved("## Status\nnot approved\n"), false);
   assert.equal(intentApproved("## Status\npending — customer has not approved yet\n"), false);
   assert.equal(intentApproved("## Status\napproved — 2026-01-01\n"), true);
   assert.equal(intentApproved("## Status: approved\n"), true);
+  assert.equal(intentApproved("## Status: draft\n\napproved on next line\n"), false);
+  assert.equal(intentApproved("## Status\napproved-pending\n"), false);
+  assert.equal(intentApproved("## Status\r\n\r\napproved — 2026-03-01\r\n"), true);
   assert.equal(proposalCustomerPrototype("- Customer prototype: `needed`\n"), "needed");
+  assert.equal(proposalCustomerPrototype("- **Customer prototype:** **needed**\n"), "needed");
+  assert.equal(proposalCustomerPrototype("* Customer prototype: needed.\n"), "needed");
+  assert.equal(proposalCustomerPrototype("- Customer prototype: needed - UX still unclear\n"), "needed");
+});
+
+test("CRLF approved intent.md routes past prototype in status", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  const issue = path.join(dir, "docs/issues/crlf-proto");
+  fs.mkdirSync(issue, { recursive: true });
+  fs.writeFileSync(path.join(issue, "proposal.md"), `# X
+
+## Why
+- a
+
+## What Changes
+- b
+
+## Impact
+- Type: feat
+- Capabilities: New /specs/x/y
+- Steering: none
+- Decisions: none
+- Code: x
+- Customer prototype: needed
+
+## Out of Scope
+- z
+`);
+  commitAll(dir, "docs: crlf proto issue");
+  git(["checkout", "-b", "crlf-proto"], dir);
+  assert.match(sdd(dir, ["status"]).stdout, /prototype -> \/sdd-proto/);
+  fs.writeFileSync(path.join(issue, "intent.md"), "## Status\r\n\r\napproved — 2026-03-01\r\n");
+  assert.match(sdd(dir, ["status"]).stdout, /proposal -> \/sdd-req/);
+  assert.match(sdd(dir, ["next"]).stdout, /\/sdd-req:/);
 });
 
 test("init with ja lang keeps English Lessons text in knowledge indexes", () => {
