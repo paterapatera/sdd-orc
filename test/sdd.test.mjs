@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { headingNodes, parseDeltaMarkdown, shallProblem } from "../src/script/delta.mjs";
-import { isQuickIssue } from "../src/script/util.mjs";
+import { intentApproved, isQuickIssue, proposalCustomerPrototype } from "../src/script/util.mjs";
 import { CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, KINDS, VERIFICATIONS } from "../src/script/util.mjs";
 import { appendInvoiceTestIds, cliPath, commitAll, git, initRepo, run, sdd, tempRepo, writeInvoiceIssue, writeSteering, writeVerification } from "./helpers.mjs";
 
@@ -17,6 +17,53 @@ function prepare(dir) {
   assert.equal(sdd(dir, ["index"]).status, 0);
   commitAll(dir, "chore: skeleton");
 }
+
+test("intentApproved and proposalCustomerPrototype edge cases", () => {
+  assert.equal(intentApproved(""), false);
+  assert.equal(intentApproved("## Status\nnot approved\n"), false);
+  assert.equal(intentApproved("## Status\npending — customer has not approved yet\n"), false);
+  assert.equal(intentApproved("## Status\napproved — 2026-01-01\n"), true);
+  assert.equal(intentApproved("## Status: approved\n"), true);
+  assert.equal(intentApproved("## Status: draft\n\napproved on next line\n"), false);
+  assert.equal(intentApproved("## Status\napproved-pending\n"), false);
+  assert.equal(intentApproved("## Status\r\n\r\napproved — 2026-03-01\r\n"), true);
+  assert.equal(proposalCustomerPrototype("- Customer prototype: `needed`\n"), "needed");
+  assert.equal(proposalCustomerPrototype("- **Customer prototype:** **needed**\n"), "needed");
+  assert.equal(proposalCustomerPrototype("* Customer prototype: needed.\n"), "needed");
+  assert.equal(proposalCustomerPrototype("- Customer prototype: needed - UX still unclear\n"), "needed");
+});
+
+test("CRLF approved intent.md routes past prototype in status", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  const issue = path.join(dir, "docs/issues/crlf-proto");
+  fs.mkdirSync(issue, { recursive: true });
+  fs.writeFileSync(path.join(issue, "proposal.md"), `# X
+
+## Why
+- a
+
+## What Changes
+- b
+
+## Impact
+- Type: feat
+- Capabilities: New /specs/x/y
+- Steering: none
+- Decisions: none
+- Code: x
+- Customer prototype: needed
+
+## Out of Scope
+- z
+`);
+  commitAll(dir, "docs: crlf proto issue");
+  git(["checkout", "-b", "crlf-proto"], dir);
+  assert.match(sdd(dir, ["status"]).stdout, /prototype -> \/sdd-proto/);
+  fs.writeFileSync(path.join(issue, "intent.md"), "## Status\r\n\r\napproved — 2026-03-01\r\n");
+  assert.match(sdd(dir, ["status"]).stdout, /proposal -> \/sdd-req/);
+  assert.match(sdd(dir, ["next"]).stdout, /\/sdd-req:/);
+});
 
 test("init with ja lang keeps English Lessons text in knowledge indexes", () => {
   const dir = tempRepo();
@@ -53,6 +100,8 @@ test("init, update, and migrate install one shared script", () => {
   assert.match(read(dir, ".agents/skills/sdd-close/SKILL.md"), /fp --issue <feature> --format json/);
   assert.match(read(dir, ".agents/skills/sdd-close/SKILL.md"), /Function points section differs/);
   assert.doesNotMatch(read(dir, ".agents/skills/sdd-close/SKILL.md"), /compare-close/);
+  assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-proto/SKILL.md")), true);
+  assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-proto/example-intent.md")), true);
   assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-pr/SKILL.md")), true);
   assert.match(read(dir, ".agents/skills/sdd-pr/SKILL.md"), /sync-base/);
   assert.match(read(dir, ".agents/skills/sdd-pr/SKILL.md"), /check --issue <feature>/);
@@ -1235,6 +1284,55 @@ test("status at proposal stage distinguishes normal and quick issues", () => {
   git(["checkout", "-b", "proposal-only"], dir);
   const normalStatus = sdd(dir, ["status"]);
   assert.match(normalStatus.stdout, /proposal-only: proposal -> \/sdd-req/);
+
+  git(["checkout", "main"], dir);
+  const protoIssue = path.join(dir, "docs/issues/proto-first");
+  fs.mkdirSync(protoIssue, { recursive: true });
+  const protoProposal = `# Billing preview
+
+## Why
+- Background: Clerks guess refund flow.
+- Affected: Clerks
+- Outcome: Agreed UX before specs.
+
+## What Changes
+- Preview credit-note flow.
+
+## Impact
+- Type: feat
+- Capabilities: New /specs/billing/credit-note
+- Steering: none
+- Decisions: none
+- Code: billing UI
+- Customer prototype: needed
+
+## Out of Scope
+- Production persistence
+`;
+  fs.writeFileSync(path.join(protoIssue, "proposal.md"), protoProposal);
+  commitAll(dir, "docs: proto proposal on main");
+  git(["checkout", "-b", "proto-first"], dir);
+  assert.match(sdd(dir, ["status"]).stdout, /proto-first: prototype -> \/sdd-proto/);
+  fs.writeFileSync(path.join(protoIssue, "intent.md"), installedSkill(dir, "sdd-proto", "example-intent.md"));
+  assert.match(sdd(dir, ["next"]).stdout, /\/sdd-req: Customer intent approved; write requirements\.md/);
+  assert.equal(proposalCustomerPrototype(protoProposal), "needed");
+  assert.equal(intentApproved(fs.readFileSync(path.join(protoIssue, "intent.md"), "utf8")), true);
+  fs.mkdirSync(path.join(protoIssue, "proto"), { recursive: true });
+  fs.writeFileSync(path.join(protoIssue, "proto/index.html"), "<!-- prototype -->\n");
+  assert.equal(sdd(dir, ["check", "--issue", "proto-first"]).status, 0);
+  fs.writeFileSync(path.join(protoIssue, "intent.md"), "## Status\nnot approved\n");
+  assert.match(sdd(dir, ["status"]).stdout, /proto-first: prototype -> \/sdd-proto/);
+  fs.writeFileSync(path.join(protoIssue, "intent.md"), "## Status\npending — customer has not approved yet\n");
+  assert.match(sdd(dir, ["next"]).stdout, /\/sdd-proto:/);
+
+  git(["checkout", "main"], dir);
+  const skipProtoIssue = path.join(dir, "docs/issues/skip-proto");
+  fs.mkdirSync(skipProtoIssue, { recursive: true });
+  fs.writeFileSync(path.join(skipProtoIssue, "proposal.md"), protoProposal.replace("- Customer prototype: needed", "- Customer prototype: `skip` (spec clear)"));
+  commitAll(dir, "docs: skip-proto proposal");
+  git(["checkout", "-b", "skip-proto"], dir);
+  assert.match(sdd(dir, ["status"]).stdout, /skip-proto: proposal -> \/sdd-req/);
+  assert.equal(proposalCustomerPrototype("- Customer prototype: `skip` (spec clear)"), "skip");
 
   git(["checkout", "main"], dir);
   const quickIssue = path.join(dir, "docs/issues/quick-fix");

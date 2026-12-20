@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Optional `/sdd-proto`:** disposable prototype under `docs/issues/<name>/proto/` with `intent.md` and `questions.md` in the issue folder (removed on `/sdd-close`); `/sdd-init` sets `- Customer prototype: needed|skip` and routes to `/sdd-proto` or `/sdd-req`.
+- **Skills:** `/sdd-req` reads approved `intent.md` without re-asking settled customer decisions. **`status` / `next`:** proposal stage with `Customer prototype: needed` or in-progress proto files points to `/sdd-proto` until `intent.md` is approved.
+- **Docs:** README EN/JA flow and skill list updated.
+
 ## 1.4.0
 
 - **CI base ref:** `resolveBaseRev` falls back to `origin/<baseBranch>`; unresolved base emits `BASE_REF_UNRESOLVED` during `staticRules` and verification-lock rewrite checks instead of silently skipping. README CI examples use `fetch-depth: 0`.

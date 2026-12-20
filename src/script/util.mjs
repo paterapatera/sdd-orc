@@ -221,6 +221,38 @@ export function proposalQuick(proposal) {
   return caps === "none" && steering === "none" && decisions === "none";
 }
 
+function statusValueIsApproved(value) {
+  const trimmed = String(value).trim();
+  if (!trimmed) return false;
+  return /^approved(?=$|[\s,:;(]|[\u2014\u2013])/i.test(trimmed);
+}
+
+export function proposalCustomerPrototype(proposal) {
+  const source = proposal.replace(/\r\n?/g, "\n");
+  const line = source.split("\n").find((row) => /customer\s+prototype/i.test(row));
+  if (!line) return "skip";
+  const normalized = line.replace(/^\s*[-*+]\s+/, "").replace(/\*\*/g, "").replace(/`/g, "").trim();
+  const match = /customer\s+prototype\s*:\s*.*?\b(needed|skip)\b/i.exec(normalized);
+  return match ? match[1].toLowerCase() : "skip";
+}
+
+export function intentApproved(intentText) {
+  if (!intentText) return false;
+  const text = intentText.replace(/\r\n?/g, "\n");
+  const heading = /^##[ \t]+Status(?::[ \t]*([^\n]*))?[ \t]*$/im.exec(text);
+  if (!heading) return false;
+  const inlineValue = heading[1];
+  if (inlineValue !== undefined && inlineValue.trim() !== "") {
+    return statusValueIsApproved(inlineValue);
+  }
+  const afterHeading = text.slice(heading.index + heading[0].length);
+  const bodyMatch = /^\n([\s\S]*?)(?=\n##[ \t]+|\n#[ \t]+|$)/.exec(afterHeading);
+  const body = bodyMatch ? bodyMatch[1] : "";
+  const firstLine = body.split("\n").map((row) => row.trim()).find((row) => row.length > 0);
+  if (!firstLine) return false;
+  return statusValueIsApproved(firstLine);
+}
+
 export function isQuickIssue(files) {
   return !files.requirements && !files.design && Boolean(files.proposal) && proposalQuick(files.proposal);
 }
