@@ -167,7 +167,7 @@ Pass **`--base <ref>`** to count against a specific base ref when you run `fp` m
 
 ## Skills included
 
-`/sdd-init`, `/sdd-req`, `/sdd-design`, `/sdd-verify`, `/sdd-impl`, `/sdd-fix`, `/sdd-pr`, `/sdd-close`, `/sdd-lessons`, `/sdd-quick`, `/sdd-reverse`, `/sdd-steering`.
+`/sdd-init`, `/sdd-proto`, `/sdd-req`, `/sdd-design`, `/sdd-verify`, `/sdd-impl`, `/sdd-fix`, `/sdd-pr`, `/sdd-close`, `/sdd-lessons`, `/sdd-quick`, `/sdd-reverse`, `/sdd-steering`.
 
 ## Which path to take
 
@@ -186,11 +186,12 @@ flowchart TD
 
 ### Normal feature
 
-New behavior or a spec change. After init points you to `/sdd-req`:
+New behavior or a spec change. After init points you to `/sdd-req` (or optional `/sdd-proto` first when the customer should try the UX before specs):
 
 ```mermaid
 flowchart LR
-  R["/sdd-req"] --> V["/sdd-verify"]
+  P["/sdd-proto"] -. optional .-> R["/sdd-req"]
+  R --> V["/sdd-verify"]
   R -. optional .-> D["/sdd-design"]
   D --> V
   V --> I["/sdd-impl"]
@@ -203,13 +204,13 @@ flowchart LR
   Rv -->|yes| C["/sdd-close"]
 ```
 
-The default path is **req → verify → impl**. Run **`/sdd-design`** between req and verify when the change is hard to reverse or high risk (for example database schema, authentication, external integrations, or cross-cutting architecture). When `design.md` exists, the checker still validates traceability and design sections as before.
+The default path is **req → verify → impl**. **`/sdd-init`** sets `- Customer prototype: needed` or `skip` in `proposal.md` and names `/sdd-proto` or `/sdd-req`. Run **`/sdd-proto`** when needed: throwaway preview code in `docs/issues/<name>/proto/`, plus `questions.md` and `intent.md` in the same issue folder (all removed when `/sdd-close` deletes the issue). Bugs, refactors, and clear specs use `skip`. Run **`/sdd-design`** between req and verify when the change is hard to reverse or high risk (for example database schema, authentication, external integrations, or cross-cutting architecture). When `design.md` exists, the checker still validates traceability and design sections as before. `status` and `next` guide `/sdd-proto` until customer `intent.md` is approved; `check` ignores `proto/` unless you lock those paths in verification (do not).
 
 Steps (**agent chat** unless noted):
 
 1. **Agent chat:** `/sdd-init` on the base branch (creates the change summary; no branch yet).
 2. **Terminal:** `git checkout -b <name>` (same name as the issue folder init chose).
-3. **Agent chat:** `/sdd-req` → `/sdd-verify` → `/sdd-impl` (add `/sdd-design` before verify when needed); commit docs as each skill says. If docs or code drift, `/sdd-fix` then continue.
+3. **Agent chat:** optional `/sdd-proto` when init suggests it, then `/sdd-req` → `/sdd-verify` → `/sdd-impl` (add `/sdd-design` before verify when needed); commit docs as each skill says. If docs or code drift, `/sdd-fix` then continue.
 4. **Agent chat:** `/sdd-pr` runs `sync-base`, then prints pull request title and body (including function points). **You** open the pull request and get review. Fix review findings with `/sdd-fix` on the same branch while the issue directory still exists. If you **`/sdd-fix`** or merge the base during review, rerun **`/sdd-pr`** and update the **Function points** section in the pull request body.
 5. **Agent chat:** After approval, `/sdd-close` runs `sync-base`, merges the base branch, updates permanent docs, prints the current **Function points** section for you to paste into the pull request body if it differs from `/sdd-pr`, removes the issue folder, and commits. **Terminal:** push the close commit to the **same** pull request; a human merges. You do not need a full re-review after close — close only lands the delta in permanent docs, renumbers ids, and deletes the issue directory; CI `check` covers the result. **After close**, further changes are a new issue.
 
@@ -280,6 +281,7 @@ flowchart LR
 | Skill | You |
 |---|---|
 | `/sdd-init` | Up to 3 questions about purpose, what changes, and what is out of scope |
+| `/sdd-proto` | Customer decision questions from five lenses (roles, exceptions, scope, impact, reversibility); throwaway code in `docs/issues/<name>/proto/`; `intent.md` in the issue folder; hand off to `/sdd-req` when Status is approved |
 | `/sdd-req`, `/sdd-design`, `/sdd-reverse`, `/sdd-fix` | Up to 5 scored choices per round; each option is prefixed `[1]`–`[5]` where **5 is best** and the score is the agent’s recommendation (safety, then fit, then effort) |
 | `/sdd-steering` Resync | When `steering/` already exists, run **`/sdd-steering`** again to compare docs to the code and accept, reject, or defer each reported difference |
 | `/sdd-impl` | Complete `## Manual verification` items in `verification.md` (not auto-checked) |

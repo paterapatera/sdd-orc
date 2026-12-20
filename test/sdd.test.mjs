@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { headingNodes, parseDeltaMarkdown, shallProblem } from "../src/script/delta.mjs";
-import { isQuickIssue } from "../src/script/util.mjs";
+import { intentApproved, isQuickIssue, proposalCustomerPrototype } from "../src/script/util.mjs";
 import { CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, KINDS, VERIFICATIONS } from "../src/script/util.mjs";
 import { appendInvoiceTestIds, cliPath, commitAll, git, initRepo, run, sdd, tempRepo, writeInvoiceIssue, writeSteering, writeVerification } from "./helpers.mjs";
 
@@ -53,6 +53,7 @@ test("init, update, and migrate install one shared script", () => {
   assert.match(read(dir, ".agents/skills/sdd-close/SKILL.md"), /fp --issue <feature> --format json/);
   assert.match(read(dir, ".agents/skills/sdd-close/SKILL.md"), /Function points section differs/);
   assert.doesNotMatch(read(dir, ".agents/skills/sdd-close/SKILL.md"), /compare-close/);
+  assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-proto/SKILL.md")), true);
   assert.equal(fs.existsSync(path.join(dir, ".agents/skills/sdd-pr/SKILL.md")), true);
   assert.match(read(dir, ".agents/skills/sdd-pr/SKILL.md"), /sync-base/);
   assert.match(read(dir, ".agents/skills/sdd-pr/SKILL.md"), /check --issue <feature>/);
@@ -1235,6 +1236,42 @@ test("status at proposal stage distinguishes normal and quick issues", () => {
   git(["checkout", "-b", "proposal-only"], dir);
   const normalStatus = sdd(dir, ["status"]);
   assert.match(normalStatus.stdout, /proposal-only: proposal -> \/sdd-req/);
+
+  git(["checkout", "main"], dir);
+  const protoIssue = path.join(dir, "docs/issues/proto-first");
+  fs.mkdirSync(protoIssue, { recursive: true });
+  const protoProposal = `# Billing preview
+
+## Why
+- Background: Clerks guess refund flow.
+- Affected: Clerks
+- Outcome: Agreed UX before specs.
+
+## What Changes
+- Preview credit-note flow.
+
+## Impact
+- Type: feat
+- Capabilities: New /specs/billing/credit-note
+- Steering: none
+- Decisions: none
+- Code: billing UI
+- Customer prototype: needed
+
+## Out of Scope
+- Production persistence
+`;
+  fs.writeFileSync(path.join(protoIssue, "proposal.md"), protoProposal);
+  commitAll(dir, "docs: proto proposal on main");
+  git(["checkout", "-b", "proto-first"], dir);
+  assert.match(sdd(dir, ["status"]).stdout, /proto-first: prototype -> \/sdd-proto/);
+  fs.writeFileSync(path.join(protoIssue, "intent.md"), installedSkill(dir, "sdd-proto", "example-intent.md"));
+  assert.match(sdd(dir, ["next"]).stdout, /\/sdd-req: Customer intent approved; write requirements\.md/);
+  assert.equal(proposalCustomerPrototype(protoProposal), "needed");
+  assert.equal(intentApproved(fs.readFileSync(path.join(protoIssue, "intent.md"), "utf8")), true);
+  fs.mkdirSync(path.join(protoIssue, "proto"), { recursive: true });
+  fs.writeFileSync(path.join(protoIssue, "proto/index.html"), "<!-- prototype -->\n");
+  assert.equal(sdd(dir, ["check", "--issue", "proto-first"]).status, 0);
 
   git(["checkout", "main"], dir);
   const quickIssue = path.join(dir, "docs/issues/quick-fix");

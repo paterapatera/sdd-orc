@@ -167,7 +167,7 @@ issue の delta（`requirements.md` と、あれば `design.md` / `research.md` 
 
 ## 同梱スキル
 
-`/sdd-init`、`/sdd-req`、`/sdd-design`、`/sdd-verify`、`/sdd-impl`、`/sdd-fix`、`/sdd-pr`、`/sdd-close`、`/sdd-lessons`、`/sdd-quick`、`/sdd-reverse`、`/sdd-steering` です。
+`/sdd-init`、`/sdd-proto`、`/sdd-req`、`/sdd-design`、`/sdd-verify`、`/sdd-impl`、`/sdd-fix`、`/sdd-pr`、`/sdd-close`、`/sdd-lessons`、`/sdd-quick`、`/sdd-reverse`、`/sdd-steering` です。
 
 ## どの流れを選ぶか
 
@@ -186,11 +186,12 @@ flowchart TD
 
 ### 通常の機能追加
 
-新しい振る舞いや仕様の変更です。init が `/sdd-req` を案内したあとの流れは次のとおりです。
+新しい振る舞いや仕様の変更です。init が `/sdd-req` を案内したあとの流れ（顧客が UX を試す必要があるときは任意で `/sdd-proto` を先に）は次のとおりです。
 
 ```mermaid
 flowchart LR
-  R["/sdd-req"] --> V["/sdd-verify"]
+  P["/sdd-proto"] -. 任意 .-> R["/sdd-req"]
+  R --> V["/sdd-verify"]
   R -. 任意 .-> D["/sdd-design"]
   D --> V
   V --> I["/sdd-impl"]
@@ -203,13 +204,13 @@ flowchart LR
   Rv -->|OK| C["/sdd-close"]
 ```
 
-通常の流れは **req → verify → impl** です。DB スキーマ、認証・認可、外部連携、横断的なアーキテクチャなど、戻しにくい変更では verify の前に **`/sdd-design`** を挟んでください。`design.md` がある場合、検査は従来どおりトレーサビリティと設計を検証します。
+通常の流れは **req → verify → impl** です。**`/sdd-init`** が `proposal.md` に `- Customer prototype: needed` または `skip` を書き、`/sdd-proto` か `/sdd-req` を案内します。`needed` のときは `docs/issues/<name>/proto/` に捨て試作を置き、同じ issue に `questions.md` と `intent.md` を置きます（`/sdd-close` で issue ごと削除）。バグ・リファクタ・明確な仕様は `skip`。DB スキーマ、認証・認可、外部連携、横断的なアーキテクチャなど、戻しにくい変更では verify の前に **`/sdd-design`** を挟んでください。`status` と `next` は顧客 `intent.md` が承認されるまで `/sdd-proto` を案内します。`check` は `proto/` を無視します（verification にロックしないこと）。
 
 手順。**エージェントチャット**と書いてある操作はチャット、それ以外はターミナルです。
 
 1. **エージェントチャット:** ベースブランチで `/sdd-init`（変更の概要を作成。ブランチはまだ作らない）。
 2. **ターミナル:** `git checkout -b <name>`（init が決めた issue フォルダ名と同じ）。
-3. **エージェントチャット:** `/sdd-req` → `/sdd-verify` → `/sdd-impl`（必要なら verify の前に `/sdd-design`）。各スキルの指示どおりコミットする。ずれたら `/sdd-fix` してから続ける。
+3. **エージェントチャット:** init が案内したときは任意で `/sdd-proto` のあと `/sdd-req` → `/sdd-verify` → `/sdd-impl`（必要なら verify の前に `/sdd-design`）。各スキルの指示どおりコミットする。ずれたら `/sdd-fix` してから続ける。
 4. **エージェントチャット:** `/sdd-pr` で `sync-base` のあと PR 用のタイトルと本文（機能ポイント含む）を表示する。**人が** PR を開きレビューする。指摘は issue フォルダが残っているうちに `/sdd-fix` で直す。レビュー中に **`/sdd-fix`** したりベースをマージしたら、**`/sdd-pr`** をやり直し、PR 本文の **機能ポイント**節を更新する。
 5. **エージェントチャット:** 承認後 `/sdd-close` で `sync-base`、ベースのマージ、恒久ドキュメント更新、**`/sdd-pr` と違うときに PR 本文へ貼るための現在の機能ポイント**節の表示、issue フォルダ削除、コミット。**ターミナル:** close コミットを**同じ** PR に push し、人がマージする。close 後の再レビューは不要です — close は delta を恒久ドキュメントに載せ、id を振り直し、issue フォルダを消すだけで、CI の `check` が結果を見ます。**close のあと**の変更は新しい issue です。
 
@@ -280,6 +281,7 @@ flowchart LR
 | スキル | 作業内容 |
 |---|---|
 | `/sdd-init` | 目的・変更内容・対象外について最大 3 問 |
+| `/sdd-proto` | 5 つの観点（権限・例外・範囲・他への影響・運用）から顧客向け質問。捨てコードは `docs/issues/<name>/proto/`。`intent.md` は issue 直下。Status が approved なら `/sdd-req` へ |
 | `/sdd-req`、`/sdd-design`、`/sdd-reverse`、`/sdd-fix` | 1 ラウンド最大 5 問。選択肢は `[1]`〜`[5]` のスコア付きで、**5 が最もよい**推奨です（安全さ、適合、工数の順で評価します） |
 | `/sdd-steering` の Resync | `steering/` がすでにあるとき、**`/sdd-steering`** を再実行し、ドキュメントとコードの差分を 1 件ずつ承認・却下・保留します |
 | `/sdd-impl` | `verification.md` の `## Manual verification` 項目を実施（自動ではチェックしない） |

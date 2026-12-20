@@ -12,6 +12,7 @@ const LIMITS = {
   "sdd-close/SKILL.md": { lines: 70, words: 1700 },
   "sdd-design/SKILL.md": { lines: 58, words: 1120 },
   "sdd-init/SKILL.md": { lines: 62, words: 650 },
+  "sdd-proto/SKILL.md": { lines: 62, words: 580 },
 };
 
 test("skill documents stay within word and line budgets", () => {

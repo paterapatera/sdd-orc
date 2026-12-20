@@ -221,6 +221,18 @@ export function proposalQuick(proposal) {
   return caps === "none" && steering === "none" && decisions === "none";
 }
 
+export function proposalCustomerPrototype(proposal) {
+  const value = /^-\s+Customer prototype:\s*(needed|skip)\s*$/im.exec(proposal)?.[1];
+  return value ? value.toLowerCase() : "skip";
+}
+
+export function intentApproved(intentText) {
+  if (!intentText) return false;
+  const block = /##\s+Status\s*\n([\s\S]*?)(?=\n##\s|\n#\s|$)/i.exec(intentText);
+  if (!block) return false;
+  return /\bapproved\b/i.test(block[1]);
+}
+
 export function isQuickIssue(files) {
   return !files.requirements && !files.design && Boolean(files.proposal) && proposalQuick(files.proposal);
 }

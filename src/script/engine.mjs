@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { regenerateLessonsIndex, validateLessons, validateCloseLessons } from "./lessons.mjs";
 import { runSyncBase } from "./sync-base.mjs";
-import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERSION, KINDS, LOCKED_SECTIONS, MANAGED_TYPES, PROVISIONAL_RE, REQUIRED_STEERING, SPEC_H2, SPAWN_MAX_BUFFER, STEERING_H2, TEST_LEVELS, VERIFICATIONS, baseHash, commandTimeoutMs, compareTerms, diag, escapeRegExp, formatDiagnostics, freshIdPattern, isKebabTag, isQuickIssue, joinDoc, kebab, localDate, normalizeForHash, parseListValue, renderFrontmatter, sameAfterApply, shiftHeadings, spawnResultFailureMessage, splitFrontmatter, stripCodeFences, truncateDiagDetail } from "./util.mjs";
+import { ADR_H2, CHARACTERISTICS, CLASSIFICATIONS, DIRECTIONS, EARS, FORMAT_VERSION, KINDS, LOCKED_SECTIONS, MANAGED_TYPES, PROVISIONAL_RE, REQUIRED_STEERING, SPEC_H2, SPAWN_MAX_BUFFER, STEERING_H2, TEST_LEVELS, VERIFICATIONS, baseHash, commandTimeoutMs, compareTerms, diag, escapeRegExp, formatDiagnostics, freshIdPattern, intentApproved, isKebabTag, isQuickIssue, joinDoc, kebab, localDate, normalizeForHash, parseListValue, proposalCustomerPrototype, renderFrontmatter, sameAfterApply, shiftHeadings, spawnResultFailureMessage, splitFrontmatter, stripCodeFences, truncateDiagDetail } from "./util.mjs";
 import { deltaIsEmpty, headingNodes, mergeDeltas, parseDeltaMarkdown, requirementSentence, scenarioBlocks, shallProblem } from "./delta.mjs";
 import { countIssueFunctionPoints, formatFpReport } from "./fp.mjs";
 import { normalizeProcessName, parseProcessField } from "./process.mjs";
@@ -2061,6 +2061,22 @@ function runTestCommand(root, config, diags, options = {}) {
   }
 }
 
+function protoPhaseActive(root, issueDir, proposal, requirementsPresent) {
+  if (requirementsPresent) return false;
+  const intentPath = path.join(issueDir, "intent.md");
+  const intentText = fs.existsSync(intentPath) ? fs.readFileSync(intentPath, "utf8") : "";
+  if (intentApproved(intentText)) return false;
+  if (proposalCustomerPrototype(proposal) === "needed") return true;
+  if (fs.existsSync(path.join(issueDir, "questions.md"))) return true;
+  const protoDir = path.join(issueDir, "proto");
+  try {
+    if (fs.existsSync(protoDir) && fs.readdirSync(protoDir).length > 0) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 function quickIssueStatus(root, config, issue, files, onBranch) {
   const paths = verificationPaths(config, issue);
   const hasLock = Boolean(files.verificationLock) || fs.existsSync(path.join(root, paths.lock));
@@ -2096,7 +2112,14 @@ function issueStatus(root, config, issue) {
   if (type === "docs" && !files.requirements) return { issue, onBranch, phase: "reverse", nextSkill: "sdd-reverse", detail: "Docs-only reverse issue" };
   if (!files.requirements) {
     if (isQuickIssue(files)) return quickIssueStatus(root, config, issue, files, onBranch);
-    return { issue, onBranch, phase: "proposal", nextSkill: "sdd-req", detail: "Proposal written" };
+    if (protoPhaseActive(root, files.dir, files.proposal, false)) {
+      return { issue, onBranch, phase: "prototype", nextSkill: "sdd-proto", detail: "Customer prototype before requirements" };
+    }
+    const intentPath = path.join(files.dir, "intent.md");
+    const detail = fs.existsSync(intentPath) && intentApproved(fs.readFileSync(intentPath, "utf8"))
+      ? "Customer intent approved; write requirements.md"
+      : "Proposal written";
+    return { issue, onBranch, phase: "proposal", nextSkill: "sdd-req", detail };
   }
   return verificationIssueStatus(root, config, issue, files, onBranch);
 }
@@ -2169,7 +2192,7 @@ function nextStageCommand(nextSkill, issue, baseRef) {
   if (nextSkill === "sdd-verify") return `check --stage verify --issue ${issue}${baseSuffix}`;
   if (nextSkill === "sdd-impl") return `check --stage impl --issue ${issue}${baseSuffix}`;
   if (nextSkill === "sdd-close") return `check --stage close --issue ${issue}${baseSuffix}`;
-  if (nextSkill === "sdd-req" || nextSkill === "sdd-quick" || nextSkill === "sdd-reverse" || nextSkill === "sdd-init") {
+  if (nextSkill === "sdd-req" || nextSkill === "sdd-quick" || nextSkill === "sdd-reverse" || nextSkill === "sdd-init" || nextSkill === "sdd-proto") {
     return `check --issue ${issue}${baseSuffix}`;
   }
   return `status --issue ${issue}${baseSuffix}`;
