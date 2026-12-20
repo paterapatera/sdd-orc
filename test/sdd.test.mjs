@@ -1433,6 +1433,71 @@ test("PROTO-TEMP markers gate by check stage and issue phase", () => {
   assert.doesNotMatch(prototypePhase.stdout, /PROTO_TEMP_REMAINING/);
 });
 
+test("PROTO-TEMP scan respects gitignore and detached HEAD check without --issue", () => {
+  const dir = tempRepo();
+  prepare(dir);
+  writeInvoiceIssue(dir);
+  commitAll(dir, "docs: invoice issue");
+  git(["checkout", "-b", "invoice-reissue"], dir);
+  writeVerification(dir, "invoice-reissue", {
+    commands: ["node -e \"process.exit(0)\""],
+    files: ["test/invoice.test.js"],
+  });
+  assert.equal(sdd(dir, ["check", "--stage", "verify", "--issue", "invoice-reissue"]).status, 0);
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "export const ready = true;\n");
+  fs.writeFileSync(path.join(dir, ".gitignore"), "dist/\n");
+  fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "dist/bundle.js"), "// PROTO-TEMP: ignored build artifact\n");
+  const gitignoredDist = sdd(dir, ["check", "--stage", "impl", "--issue", "invoice-reissue"]);
+  assert.equal(gitignoredDist.status, 0, gitignoredDist.stdout);
+  assert.doesNotMatch(gitignoredDist.stdout, /PROTO_TEMP_REMAINING/);
+  assert.doesNotMatch(gitignoredDist.stdout, /dist\/bundle\.js/);
+
+  fs.writeFileSync(path.join(dir, "src/proto-ui.js"), "// PROTO-TEMP: post-verify PR\nexport const ready = true;\n");
+  commitAll(dir, "feat: proto temp for detach check");
+  const detachAt = git(["rev-parse", "HEAD"], dir).stdout.trim();
+  assert.equal(git(["checkout", "--detach", detachAt], dir).status, 0);
+  const prCiFail = sdd(dir, ["check"]);
+  assert.notEqual(prCiFail.status, 0);
+  assert.match(prCiFail.stdout, /PROTO_TEMP_REMAINING/);
+
+  const protoDir = tempRepo();
+  prepare(protoDir);
+  const protoOnly = path.join(protoDir, "docs/issues/proto-detach");
+  fs.mkdirSync(protoOnly, { recursive: true });
+  fs.writeFileSync(path.join(protoOnly, "proposal.md"), `# Proto detach
+
+## Why
+- Background: UX unclear
+- Affected: Users
+- Outcome: Agreed preview
+
+## What Changes
+- Preview
+
+## Impact
+- Type: feat
+- Capabilities: New /specs/ui/preview
+- Steering: none
+- Decisions: none
+- Code: src/preview.js
+- Customer prototype: needed
+
+## Out of Scope
+- Persistence
+`);
+  commitAll(protoDir, "docs: proto-detach proposal");
+  git(["checkout", "-b", "proto-detach"], protoDir);
+  fs.mkdirSync(path.join(protoDir, "src"), { recursive: true });
+  fs.writeFileSync(path.join(protoDir, "src/preview.js"), "// PROTO-TEMP: prototype only\nexport const preview = true;\n");
+  commitAll(protoDir, "proto: in-app preview");
+  const protoDetachAt = git(["rev-parse", "HEAD"], protoDir).stdout.trim();
+  assert.equal(git(["checkout", "--detach", protoDetachAt], protoDir).status, 0);
+  const prCiAllow = sdd(protoDir, ["check"]);
+  assert.equal(prCiAllow.status, 0, prCiAllow.stdout);
+  assert.doesNotMatch(prCiAllow.stdout, /PROTO_TEMP_REMAINING/);
+});
+
 test("headingNodes ignores hash headings inside fenced code in requirements delta", () => {
   const markdown = `# Requirements
 

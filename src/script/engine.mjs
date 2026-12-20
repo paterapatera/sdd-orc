@@ -11,7 +11,7 @@ import { validateDocumentEnforcedBy } from "./enforced-by.mjs";
 import { addedLinesSince } from "./git-diff.mjs";
 import { normalizedStaticRules, validateAddedLinesStaticRules, validateStaticRulesConfig } from "./static-rules.mjs";
 import { emptyTestsForId, idOnDefinitionLines, idOnlyInComments, scenarioIdsFromIssueTexts } from "./traceability.mjs";
-import { protoTempEnforced, scanProtoTempMarkers } from "./proto-temp.mjs";
+import { protoTempEnforceWithoutIssue, protoTempEnforced, scanProtoTempMarkers } from "./proto-temp.mjs";
 import { validateVerificationLockRewrite } from "./verification-lock-audit.mjs";
 import { isMissingDependencyFailure, isRelockStage, isVerifyStage, lockedVerificationCommands, lockVerification, parseManualVerificationItems, parseVerificationMarkdown, readVerificationLock, refreshVerificationLockHashesAfterRewrite, relockVerification, runVerificationCommands, validateVerificationLockIntegrity, validateVerificationMarkdown, verificationPaths } from "./verification.mjs";
 
@@ -2344,9 +2344,15 @@ function runCheck(root, config, opts) {
     }
     runLockedVerification(root, config, issue, diags);
   }
-  if (issuePresent) {
-    const phase = issueStatus(root, config, issue).phase;
-    if (protoTempEnforced(opts.stage || "", phase)) scanProtoTempMarkers(root, config, diags);
+  if (opts.scope !== "setup" && opts.scope !== "knowledge") {
+    let enforceProtoTemp = false;
+    if (issuePresent && issue) {
+      enforceProtoTemp = protoTempEnforced(opts.stage || "", issueStatus(root, config, issue).phase);
+    } else if (!issuePresent) {
+      const phases = listIssues(root, config).map((name) => issueStatus(root, config, name).phase);
+      enforceProtoTemp = protoTempEnforceWithoutIssue(opts.stage || "", phases);
+    }
+    if (enforceProtoTemp) scanProtoTempMarkers(root, config, diags, git);
   }
   return { code: exitCode(diags), stdout: checkOutput(diags, opts.format, issue && (issuePresent || !opts.allowMissing) ? `issue ${issue}` : "tree"), stderr: "" };
 }

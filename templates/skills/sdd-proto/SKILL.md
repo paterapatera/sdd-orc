@@ -1,6 +1,6 @@
 ---
 name: sdd-proto
-description: Optional disposable customer-facing prototype before requirements. Use when the user runs /sdd-proto to discover and agree on intent with the customer before /sdd-req.
+description: Optional customer-facing prototype before requirements. Use when the user runs /sdd-proto to discover and agree on intent with the customer before /sdd-req.
 ---
 
 # sdd-proto
