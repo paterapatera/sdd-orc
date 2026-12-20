@@ -7,7 +7,7 @@ description: Optional disposable customer-facing prototype before requirements. 
 
 Docs directory: `__SDD_DOCS_DIR__`. Write bodies in `__SDD_LANG__`. Issue directory: `__SDD_DOCS_DIR__/issues/<current-branch>/`. Prototype assets live in `proto/` under that directory (removed with the issue on `/sdd-close`). Stop when the issue directory is missing.
 
-Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first and stop on failure. Read `proposal.md` (including `- Customer prototype: needed`), steering, and related specs. `/sdd-init` routes here when customer confirmation is needed; do not run this skill when init set `Customer prototype: skip`.
+Run `__SDD_RUNTIME__ __SDD_SCRIPT__ check --scope setup` first and stop on failure. Read `proposal.md` (including English `- Customer prototype: needed`), steering, and related specs. `/sdd-init` routes here when customer confirmation is needed; do not run this skill when init set `Customer prototype: skip`.
 
 ## Disposable prototype
 
@@ -15,7 +15,7 @@ Under `proto/`, build the smallest runnable preview the customer can open or scr
 
 ## questions.md
 
-In the issue directory, derive questions from these five lenses; omit anything already decided in code, steering, or specs, and omit low-impact guesses. Group under `## Customer decisions` with `- [ ] Qn:` items.
+In the issue directory, derive questions from five lenses; omit decided or low-impact items. Lenses 1, 3, and 5 (roles, business limits/formats, undo/audit) are customer decisions—settle them here, not in `/sdd-req`. Group under `## Customer decisions` with `- [ ] Qn:` items.
 
 1. Who uses or approves it (roles, visibility).
 2. Exceptions and conflicts (failures, duplicates, empty states, concurrency).
@@ -27,18 +27,18 @@ Each question decides one thing. When showing options in chat, use the same scor
 
 ## intent.md
 
-In the issue directory, maintain multi-round customer feedback (paste notes, email, or chat). Structure:
+In the issue directory, maintain multi-round customer feedback (paste notes, email, or chat). Keep English section headings (`## Status`, `## Production-only (for /sdd-req)`, and the others below) so `status` and `next` can read them regardless of body language. Structure:
 
 - `## Agreed behaviors and decisions` (include rejected options and Out of Scope).
-- `## Open customer questions` (unchecked items from `questions.md`).
-- `## Production-only (for /sdd-req)` (auth, persistence, integrations, NFRs, ops—not re-asked to the customer).
-- `## Status` with `pending`, `in-review`, or `approved` and the date; set `approved` only with explicit customer sign-off.
+- `## Open customer questions` (unchecked items from `questions.md`, or `- none` when empty).
+- `## Production-only (for /sdd-req)`—internal technical or operational items the customer does not decide: persistence and idempotency design, wiring to existing webhooks or APIs, NFR targets, ops runbooks. Do not list roles, business limits, or audit/undo policy here; those belong in customer decisions above.
+- `## Status` with `pending`, `in-review`, or `approved` and the date; set `approved` only when every customer question is resolved and the customer signs off explicitly.
 
 Update the prototype when decisions change (remove settled A/B toggles).
 
 ## Rounds
 
-Ask the developer for customer feedback after each share. When new answers arrive, update `questions.md`, `intent.md`, and `proto/`. Use `/sdd-fix` only for corrections to these files, not for product code.
+Ask the developer for customer feedback after each share. When new answers arrive, update `questions.md`, `intent.md`, and `proto/` directly in this skill—do not use `/sdd-fix` (it stops before `requirements.md` exists).
 
 ## Handoff to `/sdd-req`
 

@@ -190,7 +190,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  P["/sdd-proto"] -. 任意 .-> R["/sdd-req"]
+  Pt["/sdd-proto"] -. 任意 .-> R["/sdd-req"]
   R --> V["/sdd-verify"]
   R -. 任意 .-> D["/sdd-design"]
   D --> V
@@ -281,7 +281,7 @@ flowchart LR
 | スキル | 作業内容 |
 |---|---|
 | `/sdd-init` | 目的・変更内容・対象外について最大 3 問 |
-| `/sdd-proto` | 5 つの観点（権限・例外・範囲・他への影響・運用）から顧客向け質問。捨てコードは `docs/issues/<name>/proto/`。`intent.md` は issue 直下。Status が approved なら `/sdd-req` へ |
+| `/sdd-proto` | 5 つの観点（権限・例外・範囲・他への影響・取り消し・運用）から顧客向け質問。捨てコードは `docs/issues/<name>/proto/`。`intent.md` は issue 直下。Status が approved なら `/sdd-req` へ |
 | `/sdd-req`、`/sdd-design`、`/sdd-reverse`、`/sdd-fix` | 1 ラウンド最大 5 問。選択肢は `[1]`〜`[5]` のスコア付きで、**5 が最もよい**推奨です（安全さ、適合、工数の順で評価します） |
 | `/sdd-steering` の Resync | `steering/` がすでにあるとき、**`/sdd-steering`** を再実行し、ドキュメントとコードの差分を 1 件ずつ承認・却下・保留します |
 | `/sdd-impl` | `verification.md` の `## Manual verification` 項目を実施（自動ではチェックしない） |

@@ -190,7 +190,7 @@ New behavior or a spec change. After init points you to `/sdd-req` (or optional 
 
 ```mermaid
 flowchart LR
-  P["/sdd-proto"] -. optional .-> R["/sdd-req"]
+  Pt["/sdd-proto"] -. optional .-> R["/sdd-req"]
   R --> V["/sdd-verify"]
   R -. optional .-> D["/sdd-design"]
   D --> V

@@ -8,11 +8,11 @@ const skillsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 
 const LIMITS = {
   "sdd-lessons/SKILL.md": { lines: 130, words: 1700 },
-  "sdd-req/SKILL.md": { lines: 85, words: 1650 },
+  "sdd-req/SKILL.md": { lines: 85, words: 1665 },
   "sdd-close/SKILL.md": { lines: 70, words: 1700 },
   "sdd-design/SKILL.md": { lines: 58, words: 1120 },
   "sdd-init/SKILL.md": { lines: 62, words: 650 },
-  "sdd-proto/SKILL.md": { lines: 62, words: 580 },
+  "sdd-proto/SKILL.md": { lines: 58, words: 600 },
 };
 
 test("skill documents stay within word and line budgets", () => {

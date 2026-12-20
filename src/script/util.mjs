@@ -222,15 +222,18 @@ export function proposalQuick(proposal) {
 }
 
 export function proposalCustomerPrototype(proposal) {
-  const value = /^-\s+Customer prototype:\s*(needed|skip)\s*$/im.exec(proposal)?.[1];
-  return value ? value.toLowerCase() : "skip";
+  const match = /^-\s+Customer prototype:\s*`?(needed|skip)`?(?:\s*(?:\([^)]*\)|—[^\n]*))?\s*$/im.exec(proposal);
+  return match ? match[1].toLowerCase() : "skip";
 }
 
 export function intentApproved(intentText) {
   if (!intentText) return false;
-  const block = /##\s+Status\s*\n([\s\S]*?)(?=\n##\s|\n#\s|$)/i.exec(intentText);
+  if (/^##\s+Status:\s*approved\b/im.test(intentText)) return true;
+  const block = /##\s+Status(?::[^\n]*)?\n([\s\S]*?)(?=\n##\s|\n#\s|$)/i.exec(intentText);
   if (!block) return false;
-  return /\bapproved\b/i.test(block[1]);
+  const firstLine = block[1].split("\n").map((line) => line.trim()).find((line) => line.length > 0);
+  if (!firstLine) return false;
+  return /^approved\b/i.test(firstLine);
 }
 
 export function isQuickIssue(files) {

@@ -2066,6 +2066,7 @@ function protoPhaseActive(root, issueDir, proposal, requirementsPresent) {
   const intentPath = path.join(issueDir, "intent.md");
   const intentText = fs.existsSync(intentPath) ? fs.readFileSync(intentPath, "utf8") : "";
   if (intentApproved(intentText)) return false;
+  if (intentText.trim()) return true;
   if (proposalCustomerPrototype(proposal) === "needed") return true;
   if (fs.existsSync(path.join(issueDir, "questions.md"))) return true;
   const protoDir = path.join(issueDir, "proto");
