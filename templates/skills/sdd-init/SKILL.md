@@ -50,7 +50,7 @@ Clerks refund returned orders by hand, and accounting cannot see the refunds.
 
 ## Commit
 
-Do not commit `proposal.md`. A later `/sdd-req`, `/sdd-quick`, or `/sdd-reverse` commit includes it unless it was already committed on the base branch.
+Do not commit `proposal.md`. A later `/sdd-proto`, `/sdd-req`, `/sdd-quick`, or `/sdd-reverse` commit includes it unless it was already committed on the base branch.
 
 ## Issue feedback (`feedback.md`)
 
